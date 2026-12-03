@@ -39,6 +39,7 @@ class MigrationInventoryTest extends TestCase
             '2026_11_20_021500_add_id_card_white_logo',
             '2026_11_20_031800_add_lead_sources',
             '2026_11_20_160000_add_i983_evaluation_details',
+            '2026_12_04_010000_add_i983_student_home_address',
         ], $inventory->filesAfterDump());
     }
 
@@ -115,6 +116,7 @@ class MigrationInventoryTest extends TestCase
             '2026_11_20_021500_add_id_card_white_logo',
             '2026_11_20_031800_add_lead_sources',
             '2026_11_20_160000_add_i983_evaluation_details',
+            '2026_12_04_010000_add_i983_student_home_address',
         ], $inventory->pendingFiles($documentedLedger));
         $this->assertTrue($inventory->invitationColumnRequiresLifecycleTable());
         $this->assertTrue($inventory->subjectEmailRepairAddsMissingColumnOnly());

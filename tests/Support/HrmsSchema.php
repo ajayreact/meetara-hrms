@@ -1472,7 +1472,20 @@ class HrmsSchema
                 $table->date('degree_awarded_on')->nullable();
                 $table->boolean('prior_degree')->nullable();
                 $table->text('ead_ciphertext')->nullable();
+                $table->string('home_street', 191)->nullable();
+                $table->string('home_city', 80)->nullable();
+                $table->string('home_state', 2)->nullable();
+                $table->string('home_zip', 10)->nullable();
                 $table->timestamps();
+            });
+        }
+
+        if (Schema::hasTable('i983_students') && ! Schema::hasColumn('i983_students', 'home_street')) {
+            Schema::table('i983_students', function (Blueprint $table) {
+                $table->string('home_street', 191)->nullable();
+                $table->string('home_city', 80)->nullable();
+                $table->string('home_state', 2)->nullable();
+                $table->string('home_zip', 10)->nullable();
             });
         }
 

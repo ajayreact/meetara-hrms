@@ -119,6 +119,7 @@ export default function MyAttendancePage({ workspace, timing, history, correctio
                                         <th className="px-3 py-3 font-medium">Date</th>
                                         <th className="px-3 py-3 font-medium">In</th>
                                         <th className="px-3 py-3 font-medium">Out</th>
+                                        <th className="px-3 py-3 font-medium">Break</th>
                                         <th className="px-3 py-3 font-medium">Work</th>
                                         <th className="px-3 py-3 font-medium">Status</th>
                                     </tr>
@@ -129,6 +130,7 @@ export default function MyAttendancePage({ workspace, timing, history, correctio
                                             <td className="px-3 py-2">{day.dateLabel}{day.holidayName ? <span className="block text-xs text-sky-700">{day.holidayName}</span> : null}{day.pending ? <span className="block text-xs text-amber-700">Correction pending</span> : null}</td>
                                             <td className="px-3 py-2">{day.clockIn ?? '—'}</td>
                                             <td className="px-3 py-2">{day.clockOut ?? '—'}</td>
+                                            <td className="px-3 py-2">{day.breakMinutes > 0 ? formatDuration(day.breakMinutes) : '—'}</td>
                                             <td className="px-3 py-2">{formatDuration(day.workMinutes)}</td>
                                             <td className="px-3 py-2"><StatusBadge value={day.status ?? (day.missing ? 'Missing' : day.earlyMinutes > 0 ? 'Early out' : day.lateMinutes > 0 ? 'Late' : 'Present')} /></td>
                                         </tr>

@@ -334,7 +334,11 @@ class I983Cases
                 'expiresAt' => $link === null ? '' : substr((string) $link->expires_at, 0, 16),
                 'revoked' => $link !== null && $link->revoked_at !== null,
             ],
-            'training' => $this->presentTraining($training, $student, $employer),
+            'training' => [
+                ...$this->presentTraining($training, $student, $employer),
+                'printedSiteAddress' => $this->documents->officialSiteAddress($caseId),
+                'printsCandidateSite' => $this->documents->usesCandidateSite($caseId),
+            ],
             'revisions' => $this->revisions($caseId),
             'correction' => $this->openCorrection($caseId),
             'suggestion' => $this->companySuggestion((int) $case->tenant_id),
@@ -352,7 +356,7 @@ class I983Cases
                     (string) ($employer->state ?? ''),
                     (string) ($employer->zip ?? ''),
                 ),
-                'site_address' => trim((string) ($training->site_address ?? '')),
+                'site_address' => $this->documents->officialSiteAddress($caseId),
             ]),
         ];
     }
@@ -771,7 +775,7 @@ class I983Cases
             }
 
             if (! $locked) {
-                $values = $this->studentValues($input, $submit);
+                $values = $this->studentValues($input, $submit, $current);
                 $sevis = $values['sevis_id'];
                 $ead = $values['ead'];
                 unset($values['sevis_id'], $values['ead']);
@@ -976,7 +980,7 @@ class I983Cases
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    private function studentValues(array $input, bool $submit): array
+    private function studentValues(array $input, bool $submit, object $case): array
     {
         $values = [
             'surname' => $this->limit($input['surname'] ?? null, 80),
@@ -997,6 +1001,7 @@ class I983Cases
             'degree_awarded_on' => $this->date($input['degree_awarded_on'] ?? null),
             'prior_degree' => $this->yesNo($input['prior_degree'] ?? null),
             'ead' => $this->limit($input['ead'] ?? null, 20),
+            ...$this->homeAddress($input, $submit && $this->caseIsRemote($case)),
         ];
 
         if ($values['opt_start'] !== null && $values['opt_end'] !== null && $values['opt_end'] < $values['opt_start']) {
@@ -1172,6 +1177,10 @@ class I983Cases
             'degreeAwardedOn' => (string) ($row->degree_awarded_on ?? ''),
             'priorDegree' => $row->prior_degree === null ? '' : ((bool) $row->prior_degree ? 'yes' : 'no'),
             'ead' => $this->reveal($row->ead_ciphertext ?? null),
+            'homeStreet' => (string) ($row->home_street ?? ''),
+            'homeCity' => (string) ($row->home_city ?? ''),
+            'homeState' => (string) ($row->home_state ?? ''),
+            'homeZip' => (string) ($row->home_zip ?? ''),
         ];
     }
 
@@ -1553,6 +1562,12 @@ class I983Cases
             }
         }
 
+        $remoteSite = $this->documents->remoteSiteBlocker((int) $case->id);
+
+        if ($remoteSite !== null) {
+            $blockers[] = $remoteSite;
+        }
+
         try {
             $this->signatory->ready((int) $case->tenant_id);
         } catch (ValidationException) {
@@ -1899,6 +1914,10 @@ class I983Cases
             'degree_awarded_on' => $this->storedDate($student->degree_awarded_on ?? null),
             'prior_degree' => $student->prior_degree === null ? null : ((bool) $student->prior_degree ? 'yes' : 'no'),
             'ead' => $this->blank($this->reveal($student->ead_ciphertext ?? null)),
+            'home_street' => $this->blank($student->home_street ?? null),
+            'home_city' => $this->blank($student->home_city ?? null),
+            'home_state' => $this->blank($student->home_state ?? null),
+            'home_zip' => $this->blank($student->home_zip ?? null),
         ];
 
         foreach ($current as $field => $value) {
@@ -1923,6 +1942,95 @@ class I983Cases
         $text = $this->blank($value);
 
         return $text === null ? null : substr($text, 0, 10);
+    }
+
+    private function caseIsRemote(object $case): bool
+    {
+        $training = DB::table('i983_training_plans')->where('case_id', $case->id)->first();
+
+        return ($this->filledTraining($training)['work_arrangement'] ?? '') === 'remote';
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{home_street: ?string, home_city: ?string, home_state: ?string, home_zip: ?string}
+     */
+    private function homeAddress(array $input, bool $required): array
+    {
+        $street = $this->limit($input['home_street'] ?? null, 191);
+        $city = $this->limit($input['home_city'] ?? null, 80);
+        $state = $this->homeState($input['home_state'] ?? null);
+        $zip = $this->homeZip($input['home_zip'] ?? null);
+        $address = [
+            'home_street' => $street,
+            'home_city' => $city,
+            'home_state' => $state,
+            'home_zip' => $zip,
+        ];
+
+        if ($required) {
+            $errors = [];
+
+            foreach ($address as $field => $value) {
+                if ($value === null || $value === '') {
+                    $errors[$field] = 'Enter the street, city, state, and ZIP where you will work.';
+                }
+            }
+
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+        }
+
+        if ($street !== null && $city !== null && $state !== null && $zip !== null) {
+            $line = $this->employerProfiles->siteAddress([
+                'street' => $street,
+                'city' => $city,
+                'state' => $state,
+                'zip' => $zip,
+            ]);
+
+            try {
+                $this->assertSiteAddressComplete($line);
+                $this->assertSiteAddressFits($line);
+            } catch (ValidationException $exception) {
+                $message = $exception->errors()['site_address'][0] ?? 'Enter the street, city, state, and ZIP where you will work.';
+
+                throw ValidationException::withMessages(['home_street' => $message]);
+            }
+        }
+
+        return $address;
+    }
+
+    private function homeState(mixed $value): ?string
+    {
+        $text = strtoupper((string) $this->limit($value, 2));
+
+        if ($text === '') {
+            return null;
+        }
+
+        if (! preg_match('/^[A-Z]{2}$/', $text)) {
+            throw ValidationException::withMessages(['home_state' => 'Enter the two-letter state code.']);
+        }
+
+        return $text;
+    }
+
+    private function homeZip(mixed $value): ?string
+    {
+        $text = (string) $this->limit($value, 10);
+
+        if ($text === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{5}(?:-\d{4})?$/', $text) !== 1) {
+            throw ValidationException::withMessages(['home_zip' => 'Enter a 5-digit ZIP code.']);
+        }
+
+        return $text;
     }
 
     private function assertSiteAddressComplete(?string $address): void

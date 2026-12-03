@@ -430,6 +430,15 @@ class OfficeNetworkAttendanceTest extends TestCase
             ->post('/attendance/clock-in')
             ->assertSessionHasErrors(['attendance' => 'You already have an attendance record for this shift.']);
         $this->assertSame($checkIn, DB::table('attendance_logs')->where('id', $log->id)->value('check_in'));
+
+        $this->actingAs($company->employee)->get('/my-attendance')->assertInertia(fn (Assert $page) => $page
+            ->where('timing.state', 'closed')
+            ->where('timing.breakSeconds', 600)
+            ->where('history.days', function ($days): bool {
+                $day = collect($days)->firstWhere('date', '2026-10-19');
+
+                return is_array($day) && $day['breakMinutes'] === 10;
+            }));
     }
 
     public function test_an_interrupted_session_is_closed_explicitly_and_keeps_the_original_clock_in(): void

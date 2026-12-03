@@ -75,6 +75,10 @@ export interface StudentDraft {
     degree_awarded_on: string;
     prior_degree: string;
     ead: string;
+    home_street: string;
+    home_city: string;
+    home_state: string;
+    home_zip: string;
     employer_name: string;
     site_name: string;
     site_address: string;
@@ -113,6 +117,10 @@ export interface StudentInfo {
     degreeAwardedOn: string;
     priorDegree: string;
     ead: string;
+    homeStreet: string;
+    homeCity: string;
+    homeState: string;
+    homeZip: string;
 }
 
 export interface TrainingInfo {
@@ -120,6 +128,7 @@ export interface TrainingInfo {
     employerName: string;
     siteName: string;
     siteAddress: string;
+    workArrangement: string;
     officialName: string;
     officialTitle: string;
     officialEmail: string;
@@ -228,6 +237,10 @@ export function pageForError(key: string): number {
         [
             'student_role',
             'goals',
+            'home_street',
+            'home_city',
+            'home_state',
+            'home_zip',
             'site_name',
             'site_address',
             'official_name',
@@ -540,7 +553,27 @@ export function StudentDocument({
                 {current === 3 && (
                     <div>
                         <SectionBar>Your training responses</SectionBar>
-                        <Plain>Employer information, the training site, employer certification, and the employer signature stay with your employer. You complete Student Role and Goals only.</Plain>
+                        <Plain>
+                            {form.training.workArrangement === 'remote'
+                                ? 'Your training is remote. Enter the address where you will work. That address is printed as the Site Address. Employer information, certification, and the employer signature stay with your employer.'
+                                : 'Employer information, the training site, employer certification, and the employer signature stay with your employer. You complete Student Role and Goals only.'}
+                        </Plain>
+                        {form.training.workArrangement === 'remote' && (
+                            <>
+                                <Cell label="Street where you will work" hint="Printed as the Site Address" error={error('home_street')}>
+                                    {finalized ? <Read value={data.home_street} /> : <input className={line} value={data.home_street} readOnly={locked} onChange={(event) => setData('home_street', event.target.value)} />}
+                                </Cell>
+                                <Cell label="City" error={error('home_city')}>
+                                    {finalized ? <Read value={data.home_city} /> : <input className={line} value={data.home_city} readOnly={locked} onChange={(event) => setData('home_city', event.target.value)} />}
+                                </Cell>
+                                <Cell label="State" hint="Two-letter code" error={error('home_state')}>
+                                    {finalized ? <Read value={data.home_state} /> : <input className={line} value={data.home_state} readOnly={locked} maxLength={2} onChange={(event) => setData('home_state', event.target.value)} />}
+                                </Cell>
+                                <Cell label="ZIP" error={error('home_zip')}>
+                                    {finalized ? <Read value={data.home_zip} /> : <input className={line} value={data.home_zip} readOnly={locked} onChange={(event) => setData('home_zip', event.target.value)} />}
+                                </Cell>
+                            </>
+                        )}
                         <Cell
                             label="Student role"
                             hint={form.locked ? 'Locked after submission. Ask HR to request a correction.' : 'You and employer HR can complete this before you submit.'}
@@ -597,6 +630,12 @@ export function StudentDocument({
                                         <dt className="text-xs text-neutral-500">Student role</dt>
                                         <dd>{data.student_role || '—'}</dd>
                                     </div>
+                                    {form.training.workArrangement === 'remote' && (
+                                        <div>
+                                            <dt className="text-xs text-neutral-500">Work site address</dt>
+                                            <dd>{[data.home_street, data.home_city, [data.home_state, data.home_zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—'}</dd>
+                                        </div>
+                                    )}
                                 </dl>
                                 <p className="mt-3 text-sm">
                                     Use Previous to correct Section 1 or the certification. Submit to Employer sends Section 1 and the Section 2

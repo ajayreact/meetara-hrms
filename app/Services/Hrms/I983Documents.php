@@ -19,6 +19,8 @@ class I983Documents
 
     public const EVALUATION_FINAL = 'evaluation_final';
 
+    public const REMOTE_SITE_MESSAGE = 'The candidate must enter the street, city, state, and ZIP where they will work. That address is printed as the Site Address for remote training.';
+
     public function __construct(
         private readonly I983Pdf $pdf,
         private readonly I983StudentCertifications $studentCertifications,
@@ -161,6 +163,7 @@ class I983Documents
             'date' => now()->format('m-d-Y'),
             'organization' => $organization,
         ];
+        $this->assertRemoteSite($case);
         $values = $this->values((int) $case->id);
         $studentCertification = $this->studentCertification($case);
         $this->pdf->assertFits($values, 'working');
@@ -226,6 +229,7 @@ class I983Documents
         }
 
         $this->assertCurrent($case, (string) $signed->created_at);
+        $this->assertRemoteSite($case);
         $this->pdf->assertFits($this->values((int) $case->id), 'working');
         $bytes = Storage::disk('local')->get((string) $signed->file_path);
 
@@ -301,6 +305,10 @@ class I983Documents
 
     private function store(object $case, string $kind, string $mode, ?int $actorId): void
     {
+        if ($mode === 'working') {
+            $this->assertRemoteSite($case);
+        }
+
         $values = $this->values((int) $case->id);
 
         if ($mode === 'student') {
@@ -473,7 +481,7 @@ class I983Documents
             'start_date' => $this->printedDate($employer->start_date ?? null),
             'other_compensation' => trim((string) ($employer->other_compensation ?? '')),
             'site_name' => $this->trainingValue($training, 'site_name'),
-            'site_address' => $this->trainingValue($training, 'site_address'),
+            'site_address' => $this->resolvedSiteAddress($student, $training),
             'official_name' => $this->trainingValue($training, 'official_name'),
             'official_title' => $this->trainingValue($training, 'official_title'),
             'official_email' => $this->trainingValue($training, 'official_email'),
@@ -539,6 +547,80 @@ class I983Documents
         }
 
         return number_format((float) $amount, 2, '.', '');
+    }
+
+    public function officialSiteAddress(int $caseId): string
+    {
+        $student = DB::table('i983_students')->where('case_id', $caseId)->first();
+        $training = DB::table('i983_training_plans')->where('case_id', $caseId)->first();
+
+        return $this->resolvedSiteAddress($student, $training);
+    }
+
+    public function usesCandidateSite(int $caseId): bool
+    {
+        $training = DB::table('i983_training_plans')->where('case_id', $caseId)->first();
+
+        return $this->arrangement($training) === 'remote';
+    }
+
+    public function remoteSiteBlocker(int $caseId): ?string
+    {
+        return $this->remoteCandidateSiteMissing($caseId) ? self::REMOTE_SITE_MESSAGE : null;
+    }
+
+    private function assertRemoteSite(object $case): void
+    {
+        if ($this->remoteCandidateSiteMissing((int) $case->id)) {
+            throw ValidationException::withMessages([
+                'home_street' => self::REMOTE_SITE_MESSAGE,
+            ]);
+        }
+    }
+
+    private function remoteCandidateSiteMissing(int $caseId): bool
+    {
+        $student = DB::table('i983_students')->where('case_id', $caseId)->first();
+        $training = DB::table('i983_training_plans')->where('case_id', $caseId)->first();
+
+        return $this->arrangement($training) === 'remote' && $this->candidateSiteLine($student) === null;
+    }
+
+    private function resolvedSiteAddress(?object $student, ?object $training): string
+    {
+        if ($this->arrangement($training) !== 'remote') {
+            return $this->trainingValue($training, 'site_address');
+        }
+
+        return $this->candidateSiteLine($student) ?? '';
+    }
+
+    private function candidateSiteLine(?object $student): ?string
+    {
+        $street = trim((string) ($student->home_street ?? ''));
+        $city = trim((string) ($student->home_city ?? ''));
+        $state = trim((string) ($student->home_state ?? ''));
+        $zip = trim((string) ($student->home_zip ?? ''));
+
+        if ($student === null || $street === '' || $city === '' || $state === '' || $zip === '') {
+            return null;
+        }
+
+        $line = app(I983EmployerProfile::class)->siteAddress([
+            'street' => $street,
+            'city' => $city,
+            'state' => $state,
+            'zip' => $zip,
+        ]);
+
+        return $line === '' ? null : $line;
+    }
+
+    private function arrangement(?object $training): string
+    {
+        $value = $this->trainingValue($training, 'work_arrangement');
+
+        return in_array($value, ['remote', 'on_site', 'hybrid'], true) ? $value : '';
     }
 
     private function trainingValue(?object $training, string $field): string

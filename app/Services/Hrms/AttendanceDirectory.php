@@ -92,11 +92,7 @@ class AttendanceDirectory
             $state = 'in';
         }
 
-        $breakSeconds = 0;
-
-        if ($openBreak !== null) {
-            $breakSeconds = max(0, $now->getTimestamp() - Carbon::parse((string) $openBreak->started_at, $timezone)->getTimestamp());
-        }
+        $breakSeconds = $log !== null ? $this->breakSeconds($log, $timezone, $now) : 0;
 
         $openHome = $log !== null && $log->check_out === null && in_array((string) $log->work_mode, ['wfh', 'work_from_home'], true);
         $home = $openHome || ($shiftDate !== null && ($log === null || $log->check_out !== null) && app(WorkFromHome::class)->allows($employee, $shiftDate->toDateString()));
@@ -600,6 +596,25 @@ class AttendanceDirectory
         $value = $log->getAttribute($column);
 
         return $value === null ? null : (int) $value;
+    }
+
+    private function breakSeconds(AttendanceLog $log, string $timezone, Carbon $now): int
+    {
+        $log->loadMissing('breaks');
+
+        return (int) $log->breaks->sum(function (AttendanceBreak $break) use ($timezone, $now, $log): int {
+            $start = Carbon::parse((string) $break->started_at, $timezone);
+
+            if ($break->ended_at === null) {
+                $end = $log->check_out !== null
+                    ? Carbon::parse((string) $log->check_out, $timezone)
+                    : $now;
+            } else {
+                $end = Carbon::parse((string) $break->ended_at, $timezone);
+            }
+
+            return max(0, $end->getTimestamp() - $start->getTimestamp());
+        });
     }
 
     private function openBreak(AttendanceLog $log): ?AttendanceBreak

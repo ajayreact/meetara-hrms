@@ -24,6 +24,10 @@ interface StudentInfo {
     degreeAwardedOn: string;
     priorDegree: string;
     ead: string;
+    homeStreet?: string;
+    homeCity?: string;
+    homeState?: string;
+    homeZip?: string;
 }
 
 interface EmployerInfo {
@@ -62,6 +66,8 @@ interface TrainingInfo {
     oversight: string;
     measures: string;
     remarks: string;
+    printedSiteAddress?: string;
+    printsCandidateSite?: boolean;
 }
 
 interface Revision {
@@ -155,7 +161,7 @@ function trainingSummary(training: TrainingInfo): Array<[string, string]> {
         ['Student name', training.studentName],
         ['Employer name', training.employerName],
         ['Employer site name', training.siteName],
-        ['Site address', training.siteAddress],
+        ['Site address', training.printsCandidateSite ? (training.printedSiteAddress || 'Candidate address required') : training.siteAddress],
         ['Work arrangement', arrangementLabel(training.workArrangement)],
         ['Official name', training.officialName],
         ['Official title', training.officialTitle],
@@ -304,6 +310,10 @@ export default function I983Show({ workspace, case: record, student, employer, t
         ['Degree award date', student.degreeAwardedOn],
         ['Based on a prior degree', student.priorDegree],
         ['Employment authorization number', student.ead],
+        ['Work site street', student.homeStreet ?? ''],
+        ['Work site city', student.homeCity ?? ''],
+        ['Work site state', student.homeState ?? ''],
+        ['Work site ZIP', student.homeZip ?? ''],
     ];
 
     function presentation(key: string): 'form' | 'summary' | 'later' {
@@ -471,7 +481,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                             <label className="text-sm text-slate-700">Student name · student-owned, from Section 1<input className={lockedControl} readOnly value={trainingForm.data.student_name} /></label>
                             <label className="text-sm text-slate-700">Employer name · from Section 3<input className={lockedControl} readOnly value={training.employerName} /></label>
                             <label className="text-sm text-slate-700">Employer site name · employer-owned<input className={control} value={trainingForm.data.site_name} onChange={(event) => trainingForm.setData('site_name', event.target.value)} /></label>
-                            <label className="text-sm text-slate-700">Site address · street, city, state, ZIP<input className={control} value={trainingForm.data.site_address} onChange={(event) => trainingForm.setData('site_address', event.target.value)} /><span className="mt-1 block text-xs text-slate-500">Street, city, state, and ZIP of the training site. Do not copy the registered company address unless the student trains there.</span></label>
+                            <label className="text-sm text-slate-700">Site address · street, city, state, ZIP<input className={control} value={trainingForm.data.site_address} onChange={(event) => trainingForm.setData('site_address', event.target.value)} /><span className="mt-1 block text-xs text-slate-500">{trainingForm.data.work_arrangement === 'remote' ? 'This case is remote. The official Site Address is the candidate address from Section 1, not this employer site. This employer address stays on the case for on-site or hybrid training.' : 'Street, city, state, and ZIP of the training site. Do not copy the registered company address unless the student trains there.'}</span></label>
                             <label className="text-sm text-slate-700">Work arrangement
                                 <select className={control} value={trainingForm.data.work_arrangement} onChange={(event) => trainingForm.setData('work_arrangement', event.target.value)}>
                                     <option value="">Select remote, on-site, or hybrid</option>

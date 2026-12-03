@@ -174,7 +174,7 @@ export function TimingCard({ timing, notice, className = '' }: { timing: TimingS
                 </div>
                 <div className="px-3 py-3">
                     <p className="text-xs text-slate-500">Break Time</p>
-                    <p className="mt-1 font-mono text-2xl font-semibold text-orange-500">{timing.state === 'break' ? formatElapsed(breakSeconds) : '00:00:00'}</p>
+                    <p className="mt-1 font-mono text-2xl font-semibold text-orange-500">{formatElapsed(breakSeconds)}</p>
                 </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">

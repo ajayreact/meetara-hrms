@@ -41,6 +41,10 @@ const fieldLabels: Record<string, string> = {
     degree_awarded_on: 'Degree award date',
     prior_degree: 'Prior degree',
     ead: 'Employment authorization number',
+    home_street: 'Street where you will work',
+    home_city: 'City',
+    home_state: 'State',
+    home_zip: 'ZIP',
     confirm_certification: 'Section 2 acknowledgment',
     confirm_name: 'Printed name confirmation',
     signature: 'Student signature',
@@ -66,7 +70,7 @@ function emailLooksValid(value: string): boolean {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-function validate(data: StudentDraft, submit: boolean, signatureReady: boolean): Record<string, string> {
+function validate(data: StudentDraft, submit: boolean, signatureReady: boolean, remote: boolean): Record<string, string> {
     const errors: Record<string, string> = {};
     if (data.opt_start !== '' && data.opt_end !== '' && data.opt_end < data.opt_start) {
         errors.opt_end = 'The STEM OPT end date must be on or after the start date.';
@@ -87,6 +91,19 @@ function validate(data: StudentDraft, submit: boolean, signatureReady: boolean):
     });
     if (data.prior_degree !== 'yes' && data.prior_degree !== 'no') {
         errors.prior_degree = 'Select whether this is based on a prior degree.';
+    }
+    if (remote) {
+        (['home_street', 'home_city', 'home_state', 'home_zip'] as const).forEach((field) => {
+            if (data[field].trim() === '') {
+                errors[field] = 'Enter the street, city, state, and ZIP where you will work.';
+            }
+        });
+        if (data.home_state.trim() !== '' && !/^[A-Za-z]{2}$/.test(data.home_state.trim())) {
+            errors.home_state = 'Enter the two-letter state code.';
+        }
+        if (data.home_zip.trim() !== '' && !/^\d{5}(?:-\d{4})?$/.test(data.home_zip.trim())) {
+            errors.home_zip = 'Enter a 5-digit ZIP code.';
+        }
     }
     if (!data.confirm_certification) {
         errors.confirm_certification = 'Confirm the five Section 2 statements.';
@@ -147,6 +164,10 @@ export default function I983Submit({ token, form, notice }: { token: string; for
         degree_awarded_on: form.student.degreeAwardedOn,
         prior_degree: form.student.priorDegree,
         ead: form.student.ead,
+        home_street: form.student.homeStreet ?? '',
+        home_city: form.student.homeCity ?? '',
+        home_state: form.student.homeState ?? '',
+        home_zip: form.student.homeZip ?? '',
         employer_name: form.training.employerName,
         site_name: form.training.siteName,
         site_address: form.training.siteAddress,
@@ -190,7 +211,7 @@ export default function I983Submit({ token, form, notice }: { token: string; for
         if (finalized) {
             return;
         }
-        const found = validate(page.data, submit, signatureSource !== 'empty');
+        const found = validate(page.data, submit, signatureSource !== 'empty', form.training.workArrangement === 'remote');
         setLocalErrors(found);
         if (Object.keys(found).length > 0) {
             setCurrent(pageForError(Object.keys(found)[0]));
@@ -368,7 +389,7 @@ export default function I983Submit({ token, form, notice }: { token: string; for
                                         className="min-h-11 rounded-md border border-neutral-800 px-4 text-sm"
                                         type="button"
                                         onClick={() => {
-                                            const found = validate(page.data, true, signatureSource !== 'empty');
+                                            const found = validate(page.data, true, signatureSource !== 'empty', form.training.workArrangement === 'remote');
                                             setLocalErrors(found);
                                             if (Object.keys(found).length > 0) {
                                                 setCurrent(pageForError(Object.keys(found)[0]));

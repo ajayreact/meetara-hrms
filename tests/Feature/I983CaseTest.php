@@ -306,6 +306,57 @@ class I983CaseTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_a_remote_student_enters_a_work_address_and_cannot_change_it_until_a_correction(): void
+    {
+        $company = CompanyFixture::make('Acme People', 'acme-i983-home');
+        $this->actingAs($company->hr)->post('/i983', [
+            'candidate_name' => 'Riley Quinn',
+            'candidate_email' => 'riley.home@example.test',
+        ])->assertRedirect();
+        $link = (string) session('i983_link');
+        $caseId = (int) DB::table('i983_cases')->where('tenant_id', $company->id)->value('id');
+        $employerSite = DB::table('i983_training_plans')->where('case_id', $caseId)->value('site_address');
+        $empty = ['home_street' => '', 'home_city' => '', 'home_state' => '', 'home_zip' => ''];
+
+        $this->post($link, $this->student($empty, true))->assertSessionHasErrors('home_street');
+        $this->assertNull(DB::table('i983_cases')->where('id', $caseId)->value('student_submitted_at'));
+        $this->post($link, $this->student(['home_street' => str_repeat('Very Long Training Street ', 8)], true))->assertSessionHasErrors('home_street');
+        $this->assertNull(DB::table('i983_cases')->where('id', $caseId)->value('student_submitted_at'));
+
+        $this->post($link, $this->student([
+            'home_street' => '9 Pine Road',
+            'home_city' => 'Dallas',
+            'home_state' => 'TX',
+            'home_zip' => '75201',
+        ], true))->assertRedirect();
+        $this->assertSame('9 Pine Road', DB::table('i983_students')->where('case_id', $caseId)->value('home_street'));
+        $this->assertSame('Dallas', DB::table('i983_students')->where('case_id', $caseId)->value('home_city'));
+        $this->assertSame('TX', DB::table('i983_students')->where('case_id', $caseId)->value('home_state'));
+        $this->assertSame('75201', DB::table('i983_students')->where('case_id', $caseId)->value('home_zip'));
+        $this->assertSame($employerSite, DB::table('i983_training_plans')->where('case_id', $caseId)->value('site_address'));
+        $this->post($link, $this->student(['home_street' => '4 Elm Street'], false))->assertSessionHasErrors('home_street');
+        $this->assertSame('9 Pine Road', DB::table('i983_students')->where('case_id', $caseId)->value('home_street'));
+
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/correction', [
+            'reason' => 'Use the updated work address.',
+        ])->assertRedirect();
+        $this->post($link, $this->student(['home_street' => '4 Elm Street'], true))->assertRedirect();
+        $this->assertSame('4 Elm Street', DB::table('i983_students')->where('case_id', $caseId)->value('home_street'));
+
+        $this->actingAs($company->hr)->post('/i983', [
+            'candidate_name' => 'Alex Quinn',
+            'candidate_email' => 'alex.home@example.test',
+        ])->assertRedirect();
+        $officeLink = (string) session('i983_link');
+        $officeCase = (int) DB::table('i983_cases')->where('candidate_email', 'alex.home@example.test')->value('id');
+        $this->actingAs($company->hr)->post('/i983/'.$officeCase.'/training', [
+            'work_arrangement' => 'on_site',
+        ])->assertRedirect();
+        $this->post($officeLink, $this->student($empty, true))->assertRedirect();
+        $this->assertNull(DB::table('i983_students')->where('case_id', $officeCase)->value('home_street'));
+        $this->assertSame('student_submitted', DB::table('i983_cases')->where('id', $officeCase)->value('status'));
+    }
+
     public function test_a_stem_opt_start_date_fills_the_end_date_24_months_later(): void
     {
         $company = CompanyFixture::make('Acme People', 'acme-opt-end');
@@ -346,6 +397,10 @@ class I983CaseTest extends TestCase
             'degree_awarded_on' => '2026-05-01',
             'prior_degree' => 'no',
             'ead' => 'IOE0000000001',
+            'home_street' => '12 Oak Street',
+            'home_city' => 'Austin',
+            'home_state' => 'TX',
+            'home_zip' => '78701',
             'goals' => '',
             'submit' => $submit ? 1 : 0,
             ...($submit ? I983StudentSignature::fields() : []),

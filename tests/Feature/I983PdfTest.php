@@ -578,6 +578,56 @@ class I983PdfTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_remote_training_prints_the_candidate_address_and_on_site_training_keeps_the_employer_site(): void
+    {
+        Mail::fake();
+        $company = CompanyFixture::make('Acme People', 'acme-i983-remote-site');
+        $this->actingAs($company->hr)->post('/i983', [
+            'candidate_name' => 'Riley Quinn',
+            'candidate_email' => 'riley.remote-site@example.test',
+        ])->assertRedirect();
+        $link = (string) session('i983_link');
+        $caseId = (int) DB::table('i983_cases')->where('tenant_id', $company->id)->value('id');
+
+        $this->post($link, $this->student([
+            'home_street' => '9 Pine Road',
+            'home_city' => 'Dallas',
+            'home_state' => 'TX',
+            'home_zip' => '75201',
+        ], true))->assertRedirect();
+        $snapshot = Storage::disk('local')->get((string) DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->value('file_path'));
+        $this->assertStringNotContainsString('9 Pine Road, Dallas, TX 75201', (string) $snapshot);
+
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/employer', $this->employer())->assertRedirect();
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/training', $this->training('Practice one reviewed workflow.'))->assertRedirect();
+        $this->actingAs($company->hr)->post('/i983/signature', [
+            'signatory_name' => 'Priya Shah',
+            'signatory_title' => 'HR Manager',
+            'signature' => UploadedFile::fake()->image('signature.jpg', 240, 60),
+        ])->assertRedirect();
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/documents/working')->assertRedirect();
+        $office = Storage::disk('local')->get((string) DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'hr_working')->orderByDesc('id')->value('file_path'));
+        $this->assertStringContainsString('300.00 652.00 Td (500 Training Plaza, Austin, TX 78701)', (string) $office);
+        $this->assertStringNotContainsString('9 Pine Road, Dallas, TX 75201', (string) $office);
+
+        DB::table('i983_training_plans')->where('case_id', $caseId)->update(['work_arrangement' => 'remote']);
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/documents/working')->assertRedirect();
+        $remote = Storage::disk('local')->get((string) DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'hr_working')->orderByDesc('id')->value('file_path'));
+        $this->assertStringContainsString('300.00 652.00 Td (9 Pine Road, Dallas, TX 75201)', (string) $remote);
+        $this->assertStringNotContainsString('500 Training Plaza, Austin, TX 78701', (string) $remote);
+        $this->assertSame('500 Training Plaza, Austin, TX 78701', DB::table('i983_training_plans')->where('case_id', $caseId)->value('site_address'));
+
+        DB::table('i983_students')->where('case_id', $caseId)->update([
+            'home_street' => null,
+            'home_city' => null,
+            'home_state' => null,
+            'home_zip' => null,
+        ]);
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/documents/working')->assertSessionHasErrors('home_street');
+        $this->assertSame('500 Training Plaza, Austin, TX 78701', DB::table('i983_training_plans')->where('case_id', $caseId)->value('site_address'));
+        $this->assertSame(2, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'hr_working')->count());
+    }
+
     private function owner(CompanyFixture $company): User
     {
         $user = User::factory()->create();
@@ -621,6 +671,10 @@ class I983PdfTest extends TestCase
             'degree_awarded_on' => '2026-05-01',
             'prior_degree' => 'no',
             'ead' => 'IOE0000000001',
+            'home_street' => '12 Oak Street',
+            'home_city' => 'Austin',
+            'home_state' => 'TX',
+            'home_zip' => '78701',
             'goals' => '',
             'submit' => $submit ? 1 : 0,
             ...($submit ? I983StudentSignature::fields() : []),
@@ -662,7 +716,7 @@ class I983PdfTest extends TestCase
             'employer_name' => 'Acme People LLC',
             'site_name' => 'Acme Remote',
             'site_address' => '500 Training Plaza, Austin, TX 78701',
-            'work_arrangement' => 'remote',
+            'work_arrangement' => 'on_site',
             'official_name' => 'Priya Shah',
             'official_title' => 'HR Manager',
             'official_email' => 'priya@acme.test',
