@@ -1,7 +1,10 @@
 import { HrmsLayout, PageIntro } from '@/components/hrms/hrms-layout';
-import { SectionCard } from '@/components/hrms/section-card';
+import { MetricCard } from '@/components/hrms/metric-card';
+import { SectionCard, StatusBadge } from '@/components/hrms/section-card';
+import { Button } from '@/components/ui/button';
 import type { HrmsPageProps } from '@/types/hrms';
 import { Link } from '@inertiajs/react';
+import { CircleCheck, ClipboardList, Clock, FileText, TriangleAlert } from 'lucide-react';
 
 interface ChecklistItem {
     key: string;
@@ -31,33 +34,44 @@ export default function EmployeeDocumentsPage({
 }) {
     return (
         <HrmsLayout workspace={workspace} title={`${employee.name} documents`}>
-            <PageIntro title={employee.name} subtitle={`${employee.code} · ${employee.department || 'No department'} · ${checklist.percentage}% complete`} actions={<Link className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" href={route('hrms.documents')}>All documents</Link>} />
-            <div className="mb-4 grid gap-3 sm:grid-cols-4">
-                <Stat label="Required" value={String(checklist.required)} />
-                <Stat label="Verified" value={String(checklist.verified)} />
-                <Stat label="Pending" value={String(checklist.pending)} />
-                <Stat label="Missing or rejected" value={`${checklist.missing} / ${checklist.rejected}`} />
-            </div>
-            <SectionCard title="Required document checklist">
-                {checklist.items.length === 0 ? <p className="text-sm text-slate-500">No document categories are marked required.</p> : (
-                    <ul className="space-y-2 text-sm">
-                        {checklist.items.map((item) => (
-                            <li key={item.key} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2">
-                                <span>{item.name}</span>
-                                {item.documentId ? <Link className="font-medium text-blue-700" href={route('hrms.documents.show', [employee.id, item.documentId])}>{item.status}</Link> : <span className="text-slate-500">{item.status}</span>}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </SectionCard>
-            <div className="mt-4">
+            <div className="flex min-w-0 flex-col gap-4">
+                <PageIntro
+                    title={employee.name}
+                    subtitle={`${employee.code} · ${employee.department || 'No department'} · ${checklist.percentage}% complete`}
+                    actions={<Button variant="outline" asChild><Link href={route('hrms.documents')}>All documents</Link></Button>}
+                />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <MetricCard icon={ClipboardList} tone="blue" label="Required" value={String(checklist.required)} />
+                    <MetricCard icon={CircleCheck} tone="green" label="Verified" value={String(checklist.verified)} />
+                    <MetricCard icon={Clock} tone="orange" label="Pending" value={String(checklist.pending)} />
+                    <MetricCard icon={TriangleAlert} tone="red" label="Missing or rejected" value={`${checklist.missing} / ${checklist.rejected}`} />
+                </div>
+                <SectionCard title="Required document checklist">
+                    {checklist.items.length === 0 ? <Empty icon={ClipboardList} message="No document categories are marked required." /> : (
+                        <ul className="grid gap-2">
+                            {checklist.items.map((item) => (
+                                <li key={item.key} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm">
+                                    <span className="min-w-0 text-[#0f172a]">{item.name}</span>
+                                    {item.documentId ? (
+                                        <Link className="shrink-0" href={route('hrms.documents.show', [employee.id, item.documentId])}><DocumentStatus value={item.status} /></Link>
+                                    ) : (
+                                        <DocumentStatus value={item.status} />
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </SectionCard>
                 <SectionCard title="Uploaded documents">
-                    {items.length === 0 ? <p className="text-sm text-slate-500">No documents have been uploaded.</p> : (
-                        <ul className="space-y-2 text-sm">
+                    {items.length === 0 ? <Empty icon={FileText} message="No documents have been uploaded." /> : (
+                        <ul className="grid gap-2">
                             {items.map((item) => (
-                                <li key={item.id}>
-                                    <Link className="font-medium text-slate-900 hover:text-blue-700" href={route('hrms.documents.show', [employee.id, item.id])}>{item.category}</Link>
-                                    <p className="text-xs text-slate-500">{item.status} · {item.uploadedAt.slice(0, 10)}{item.latest ? ' · Latest version' : ' · Earlier version'}</p>
+                                <li key={item.id} className="rounded-lg border border-[#e2e8f0] px-3 py-2">
+                                    <Link className="font-medium text-[#2563eb] hover:underline" href={route('hrms.documents.show', [employee.id, item.id])}>{item.category}</Link>
+                                    <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#64748b]">
+                                        <DocumentStatus value={item.status} />
+                                        <span>{item.uploadedAt.slice(0, 10)}{item.latest ? ' · Latest version' : ' · Earlier version'}</span>
+                                    </p>
                                 </li>
                             ))}
                         </ul>
@@ -68,6 +82,15 @@ export default function EmployeeDocumentsPage({
     );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-    return <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-lg font-semibold">{value}</p></div>;
+function DocumentStatus({ value }: { value: string }) {
+    return <StatusBadge value={value} tone={value === 'Pending Verification' ? 'Pending' : value} />;
+}
+
+function Empty({ icon: Icon, message }: { icon: typeof FileText; message: string }) {
+    return (
+        <div className="rounded-xl border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-4 py-10 text-center">
+            <Icon className="mx-auto size-6 text-[#94a3b8]" aria-hidden="true" />
+            <p className="mx-auto mt-2 max-w-sm text-sm text-[#64748b]">{message}</p>
+        </div>
+    );
 }

@@ -1,4 +1,5 @@
 import { HrmsLayout, PageIntro } from '@/components/hrms/hrms-layout';
+import { MetricCard } from '@/components/hrms/metric-card';
 import { SectionCard, StatusBadge } from '@/components/hrms/section-card';
 import { TimingCard, type TimingState } from '@/components/hrms/timing-card';
 import { Button } from '@/components/ui/button';
@@ -7,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { HrmsPageProps } from '@/types/hrms';
 import { router, useForm } from '@inertiajs/react';
+import { AlertTriangle, CalendarCheck, ClipboardList, LogIn } from 'lucide-react';
 import { useState } from 'react';
 
 interface AttendanceRow {
@@ -68,6 +70,8 @@ interface HomeRequest {
     employee: string;
 }
 
+const selectClass = 'h-10 w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-3 text-sm text-[#0f172a]';
+
 export default function AttendanceManagePage({ workspace, timing, roster, filters, canCorrect, canExport, canReviewHome = false, corrections = [], wfhRequests = [], authorizations = [], people = [], notice }: HrmsPageProps & {
     timing?: TimingState;
     roster: Roster;
@@ -96,38 +100,42 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
 
     return (
         <HrmsLayout workspace={workspace} title="Attendance">
+            <div className="flex min-w-0 flex-col gap-4">
             <PageIntro title="Attendance" subtitle={`Saved attendance for ${workspace.companyName ?? 'your company'}. Network approval is checked on the server.`} />
             {timing && (
-                <div className="mb-4 max-w-xl">
+                <div className="min-w-0 max-w-xl">
                     <TimingCard timing={timing} />
                 </div>
             )}
-            <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Summary label="Showing" value={String(roster.counts.showing)} />
-                <Summary label="In today" value={String(roster.counts.present)} />
-                <Summary label="Needs review" value={String(roster.counts.review)} />
-                {canCorrect && <Summary label="Pending corrections" value={String(roster.counts.pendingCorrections ?? 0)} />}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <MetricCard tone="blue" icon={CalendarCheck} label="Showing" value={String(roster.counts.showing)} hint="Matching these filters" />
+                <MetricCard tone="green" icon={LogIn} label="In today" value={String(roster.counts.present)} hint="For the selected date" />
+                <MetricCard tone="orange" icon={AlertTriangle} label="Needs review" value={String(roster.counts.review)} hint="On this date" />
+                {canCorrect && <MetricCard tone="red" icon={ClipboardList} label="Pending corrections" value={String(roster.counts.pendingCorrections ?? 0)} hint="Waiting for a decision" />}
             </div>
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
             <SectionCard title="Employee attendance">
-                <div className="mb-3 grid gap-2 md:grid-cols-4">
+                <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
                     <Input type="date" value={filters.date || roster.date} aria-label="Date" onChange={(event) => apply({ date: event.target.value })} />
                     <Input value={filters.employee} onChange={(event) => apply({ employee: event.target.value })} placeholder="Employee" aria-label="Employee" />
-                    <select aria-label="Office" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={filters.office} onChange={(event) => apply({ office: event.target.value })}>
+                    <select aria-label="Office" className={selectClass} value={filters.office} onChange={(event) => apply({ office: event.target.value })}>
                         <option value="">All offices</option>
                         {roster.offices.map((office) => <option key={office.id} value={office.id}>{office.name}</option>)}
                     </select>
-                    <select aria-label="Status" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={filters.status} onChange={(event) => apply({ status: event.target.value })}>
+                    <select aria-label="Status" className={selectClass} value={filters.status} onChange={(event) => apply({ status: event.target.value })}>
                         {['All statuses', 'Present', 'Late', 'On break', 'Early out', 'Absent', 'Recovered', 'Holiday', 'Holiday Work', 'Weekly Off'].map((option) => <option key={option}>{option}</option>)}
                     </select>
                 </div>
-                {notice && <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{notice}</p>}
+                {notice && <p className="mb-3 rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-3 py-2 text-sm text-[#166534]">{notice}</p>}
                 {roster.rows.length === 0 ? (
-                    <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-slate-500">No attendance rows match these filters.</p>
+                    <div className="rounded-xl border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-4 py-10 text-center">
+                        <CalendarCheck className="mx-auto size-8 text-[#94a3b8]" aria-hidden="true" />
+                        <p className="mt-3 text-sm text-[#64748b]">No attendance rows match these filters.</p>
+                    </div>
                 ) : (
-                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <div className="overflow-x-auto rounded-xl border border-[#e2e8f0]">
                         <table className="w-full min-w-[880px] text-left text-sm">
-                            <thead className="bg-blue-50 text-xs text-slate-600">
+                            <thead className="bg-[#f8fafc] text-xs text-[#64748b]">
                                 <tr>
                                     <th className="px-3 py-3 font-medium">Employee</th>
                                     <th className="px-3 py-3 font-medium">Clock in</th>
@@ -140,13 +148,13 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                             </thead>
                             <tbody>
                                 {roster.rows.map((row) => (
-                                    <tr key={`${row.date}-${row.name}`} className={`cursor-pointer border-t border-slate-100 hover:bg-blue-50/60 ${selectedId === row.id ? 'bg-blue-50' : ''}`} onClick={() => setSelectedId(row.id)}>
-                                        <td className="px-3 py-3 font-medium">{row.name}<span className="block text-xs font-normal text-slate-500">{row.office ?? 'No office'}{row.workMode ? ` · ${row.workMode}` : ''}{row.holidayName ? ` · ${row.holidayName}` : ''}</span></td>
-                                        <td className="px-3 py-3">{row.clockIn ?? '—'}</td>
-                                        <td className="px-3 py-3">{row.clockOut ?? '—'}</td>
-                                        <td className="px-3 py-3">{row.breakLabel}</td>
-                                        <td className="px-3 py-3">{row.workLabel}</td>
-                                        <td className="px-3 py-3 text-xs">{row.late && <span className="mr-2 text-amber-600">Late</span>}{row.early && <span className="text-rose-600">Early out</span>}{!row.late && !row.early && '—'}</td>
+                                    <tr key={`${row.date}-${row.name}`} className={`cursor-pointer border-t border-[#e2e8f0] hover:bg-[#f8fafc] ${selectedId === row.id ? 'bg-[#eff6ff]' : ''}`} onClick={() => setSelectedId(row.id)}>
+                                        <td className="px-3 py-3 font-medium text-[#0f172a]">{row.name}<span className="block text-xs font-normal text-[#64748b]">{row.office ?? 'No office'}{row.workMode ? ` · ${row.workMode}` : ''}{row.holidayName ? ` · ${row.holidayName}` : ''}</span></td>
+                                        <td className="px-3 py-3 text-[#0f172a]">{row.clockIn ?? '—'}</td>
+                                        <td className="px-3 py-3 text-[#0f172a]">{row.clockOut ?? '—'}</td>
+                                        <td className="px-3 py-3 text-[#0f172a]">{row.breakLabel}</td>
+                                        <td className="px-3 py-3 text-[#0f172a]">{row.workLabel}</td>
+                                        <td className="px-3 py-3 text-xs">{row.late && <span className="mr-2 text-[#d97706]">Late</span>}{row.early && <span className="text-[#dc2626]">Early out</span>}{!row.late && !row.early && <span className="text-[#64748b]">—</span>}</td>
                                         <td className="px-3 py-3"><StatusBadge value={row.status} /></td>
                                     </tr>
                                 ))}
@@ -154,7 +162,7 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                         </table>
                     </div>
                 )}
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                     {canCorrect && (
                         <Button type="button" variant="outline" disabled={!selected?.recoverable} onClick={() => { form.reset(); form.clearErrors(); setCorrect(true); }}>
                             Close interrupted session
@@ -162,7 +170,7 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                     )}
                     {canExport && (
                         <>
-                            <Input type="month" aria-label="Attendance month" className="w-40" value={month} onChange={(event) => setMonth(event.target.value)} />
+                            <Input type="month" aria-label="Attendance month" className="w-full min-w-0 sm:w-40" value={month} onChange={(event) => setMonth(event.target.value)} />
                             <Button type="button" variant="outline" disabled={month === ''} onClick={() => { window.location.href = route('hrms.attendance.export', { month, office: filters.office, employee: filters.employee }); }}>
                                 Download month
                             </Button>
@@ -177,13 +185,13 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                     <SectionCard title="Work-from-home requests">
                         <div className="grid gap-2">
                             {wfhRequests.map((item) => (
-                                <div key={item.id} className="rounded-xl border border-slate-100 px-3 py-2 text-sm">
-                                    <p className="font-medium">{item.employee} · {item.date} · {item.status}</p>
-                                    <p className="text-slate-600">{item.reason}</p>
+                                <div key={item.id} className="rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm">
+                                    <p className="font-medium text-[#0f172a]">{item.employee} · {item.date} · {item.status}</p>
+                                    <p className="text-[#64748b]">{item.reason}</p>
                                     {canReviewHome && item.status === 'pending' && (
-                                        <div className="mt-2 flex gap-2">
-                                            <button type="button" className="text-xs font-medium text-emerald-700" onClick={() => router.post(route('hrms.attendance.wfh.review', item.id), { decision: 'approved' }, { preserveScroll: true })}>Approve</button>
-                                            <button type="button" className="text-xs font-medium text-rose-700" onClick={() => router.post(route('hrms.attendance.wfh.review', item.id), { decision: 'rejected' }, { preserveScroll: true })}>Reject</button>
+                                        <div className="mt-2 flex flex-wrap gap-2">
+                                            <Button type="button" size="sm" variant="outline" onClick={() => router.post(route('hrms.attendance.wfh.review', item.id), { decision: 'approved' }, { preserveScroll: true })}>Approve</Button>
+                                            <Button type="button" size="sm" variant="outline" onClick={() => router.post(route('hrms.attendance.wfh.review', item.id), { decision: 'rejected' }, { preserveScroll: true })}>Reject</Button>
                                         </div>
                                     )}
                                 </div>
@@ -208,9 +216,9 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                             {selected.clockOutDistance !== null && <Item label="Clock-out distance" value={`${selected.clockOutDistance} m`} />}
                         </dl>
                     ) : (
-                        <p className="text-sm text-slate-500">Select a saved attendance row to review it.</p>
+                        <p className="text-sm text-[#64748b]">Select a saved attendance row to review it.</p>
                     )}
-                    <p className="mt-3 text-xs text-slate-500">The clock-in and clock-out addresses are the addresses observed by the server. A browser-supplied address is not trusted.</p>
+                    <p className="mt-3 text-xs text-[#64748b]">The clock-in and clock-out addresses are the addresses observed by the server. A browser-supplied address is not trusted.</p>
                 </SectionCard>
             </div>
             <Dialog open={correct} onOpenChange={setCorrect}>
@@ -219,9 +227,11 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                         <DialogTitle>Close interrupted session</DialogTitle>
                         <DialogDescription>This sets a clock-out time for {selected?.name}. The original clock-in time is not changed.</DialogDescription>
                     </DialogHeader>
-                    <Label htmlFor="reason">Reason</Label>
-                    <Input id="reason" value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} />
-                    {(form.errors.reason || form.errors.attendance) && <p className="text-sm text-rose-600">{form.errors.reason ?? form.errors.attendance}</p>}
+                    <div className="grid gap-2">
+                        <Label htmlFor="reason">Reason</Label>
+                        <Input id="reason" value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} />
+                        {(form.errors.reason || form.errors.attendance) && <p className="text-sm text-[#dc2626]">{form.errors.reason ?? form.errors.attendance}</p>}
+                    </div>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setCorrect(false)}>Cancel</Button>
                         <Button
@@ -235,19 +245,19 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                 </DialogContent>
             </Dialog>
             {canCorrect && (
-                <div className="mt-4 grid gap-4 xl:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                     <SectionCard title="Attendance correction requests">
-                        {corrections.length === 0 ? <p className="text-sm text-slate-500">No correction requests.</p> : (
+                        {corrections.length === 0 ? <p className="text-sm text-[#64748b]">No correction requests.</p> : (
                             <div className="grid gap-2">
                                 {corrections.map((item) => (
-                                    <div key={item.id} className="rounded-xl border border-slate-100 px-3 py-2 text-sm">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-medium">{item.employee} · {item.code}</span>
+                                    <div key={item.id} className="rounded-lg border border-[#e2e8f0] px-3 py-3 text-sm">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-medium text-[#0f172a]">{item.employee} · {item.code}</span>
                                             <StatusBadge value={item.status} />
                                         </div>
-                                        <p className="text-xs text-slate-500">{item.department ?? 'No department'} · {item.date} · {item.type} · submitted {item.submitted ?? '—'}</p>
-                                        <p className="mt-1 text-slate-600">{item.reason}</p>
-                                        <p className="text-xs text-slate-500">Existing {item.existingIn ?? '—'} to {item.existingOut ?? '—'} · Requested {item.requestedIn ?? '—'} to {item.requestedOut ?? '—'}</p>
+                                        <p className="text-xs text-[#64748b]">{item.department ?? 'No department'} · {item.date} · {item.type} · submitted {item.submitted ?? '—'}</p>
+                                        <p className="mt-1 text-[#334155]">{item.reason}</p>
+                                        <p className="text-xs text-[#64748b]">Existing {item.existingIn ?? '—'} to {item.existingOut ?? '—'} · Requested {item.requestedIn ?? '—'} to {item.requestedOut ?? '—'}</p>
                                         <div className="mt-2 flex flex-wrap gap-2">
                                             <Button type="button" size="sm" variant="outline" onClick={() => { review.reset(); setDetail(item); }}>View details</Button>
                                         </div>
@@ -257,27 +267,27 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                         )}
                     </SectionCard>
                     <SectionCard title="Holiday work authorization">
-                        <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); holiday.post(route('hrms.attendance.holiday-work'), { preserveScroll: true, onSuccess: () => holiday.reset('reason') }); }}>
-                            <label className="grid gap-1 text-sm">Employee
-                                <select className="h-10 rounded-md border px-3" value={holiday.data.employee_id} onChange={(event) => holiday.setData('employee_id', event.target.value)}>
+                        <form className="grid grid-cols-1 gap-3" onSubmit={(event) => { event.preventDefault(); holiday.post(route('hrms.attendance.holiday-work'), { preserveScroll: true, onSuccess: () => holiday.reset('reason') }); }}>
+                            <label className="grid gap-1 text-sm text-[#334155]">Employee
+                                <select className={selectClass} value={holiday.data.employee_id} onChange={(event) => holiday.setData('employee_id', event.target.value)}>
                                     <option value="">Select employee</option>
                                     {people.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.code}</option>)}
                                 </select>
                             </label>
-                            <label className="grid gap-1 text-sm">Date<input type="date" className="h-10 rounded-md border px-3" value={holiday.data.work_date} onChange={(event) => holiday.setData('work_date', event.target.value)} /></label>
-                            <label className="grid gap-1 text-sm">Kind
-                                <select className="h-10 rounded-md border px-3" value={holiday.data.kind} onChange={(event) => holiday.setData('kind', event.target.value)}>
+                            <label className="grid gap-1 text-sm text-[#334155]">Date<input type="date" className={selectClass} value={holiday.data.work_date} onChange={(event) => holiday.setData('work_date', event.target.value)} /></label>
+                            <label className="grid gap-1 text-sm text-[#334155]">Kind
+                                <select className={selectClass} value={holiday.data.kind} onChange={(event) => holiday.setData('kind', event.target.value)}>
                                     <option value="holiday">Holiday</option>
                                     <option value="weekly_off">Weekly off</option>
                                 </select>
                             </label>
-                            <label className="grid gap-1 text-sm">Reason (optional)<input className="h-10 rounded-md border px-3" value={holiday.data.reason} onChange={(event) => holiday.setData('reason', event.target.value)} /></label>
-                            {Object.values(holiday.errors)[0] && <p className="text-sm text-rose-600">{Object.values(holiday.errors)[0]}</p>}
+                            <label className="grid gap-1 text-sm text-[#334155]">Reason (optional)<input className={selectClass} value={holiday.data.reason} onChange={(event) => holiday.setData('reason', event.target.value)} /></label>
+                            {Object.values(holiday.errors)[0] && <p className="text-sm text-[#dc2626]">{Object.values(holiday.errors)[0]}</p>}
                             <Button type="submit" disabled={holiday.processing}>Authorize this employee</Button>
                         </form>
                         <div className="mt-4 grid gap-2">
                             {authorizations.map((item) => (
-                                <p key={item.id} className="text-sm text-slate-600">{item.employee} · {item.code} · {item.date} · {item.kind}{item.reason ? ` · ${item.reason}` : ''}</p>
+                                <p key={item.id} className="rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm text-[#334155]">{item.employee} · {item.code} · {item.date} · {item.kind}{item.reason ? ` · ${item.reason}` : ''}</p>
                             ))}
                         </div>
                     </SectionCard>
@@ -290,7 +300,7 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                         <DialogDescription>{detail?.employee} · {detail?.code} · {detail?.date}</DialogDescription>
                     </DialogHeader>
                     {detail && (
-                        <div className="grid gap-2 text-sm">
+                        <div className="grid gap-2 text-sm text-[#334155]">
                             <p>{detail.department ?? 'No department'} · {detail.type} · {detail.status}</p>
                             <p>Existing clock-in {detail.existingIn ?? '—'} · clock-out {detail.existingOut ?? '—'}</p>
                             <p>Requested clock-in {detail.requestedIn ?? '—'} · clock-out {detail.requestedOut ?? '—'}</p>
@@ -301,7 +311,7 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                                 <>
                                     <Label htmlFor="review">HR reason</Label>
                                     <Input id="review" value={review.data.review_reason} onChange={(event) => review.setData('review_reason', event.target.value)} />
-                                    {(review.errors.review_reason || review.errors.attendance) && <p className="text-sm text-rose-600">{review.errors.review_reason ?? review.errors.attendance}</p>}
+                                    {(review.errors.review_reason || review.errors.attendance) && <p className="text-sm text-[#dc2626]">{review.errors.review_reason ?? review.errors.attendance}</p>}
                                 </>
                             )}
                         </div>
@@ -317,14 +327,11 @@ export default function AttendanceManagePage({ workspace, timing, roster, filter
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            </div>
         </HrmsLayout>
     );
 }
 
-function Summary({ label, value }: { label: string; value: string }) {
-    return <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"><p className="text-xs text-slate-500">{label}</p><p className="text-xl font-semibold">{value}</p></div>;
-}
-
 function Item({ label, value }: { label: string; value: string }) {
-    return <div className="rounded-xl border border-slate-100 px-3 py-2"><dt className="text-xs text-slate-500">{label}</dt><dd className="font-medium">{value}</dd></div>;
+    return <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2"><dt className="text-xs text-[#64748b]">{label}</dt><dd className="font-medium text-[#0f172a]">{value}</dd></div>;
 }

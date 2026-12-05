@@ -2,6 +2,7 @@ import { SectionCard, StatusBadge } from '@/components/hrms/section-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { router, useForm } from '@inertiajs/react';
+import { Bell, Cake, Megaphone } from 'lucide-react';
 import { useState } from 'react';
 
 export interface ReminderRow {
@@ -65,10 +66,10 @@ export function WorkplacePanels({ workplace }: { workplace?: WorkplacePayload })
     });
 
     return (
-        <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {data.summary && (
                 <SectionCard title="Team summary">
-                    <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                    <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                         <Summary label="Active employees" value={data.summary.activeEmployees} />
                         <Summary label="New in 30 days" value={data.summary.newEmployees} />
                         <Summary label="Pending follow-ups" value={data.summary.pendingFollowUps} />
@@ -80,16 +81,19 @@ export function WorkplacePanels({ workplace }: { workplace?: WorkplacePayload })
                     </dl>
                 </SectionCard>
             )}
-            <SectionCard title="Notifications" extra={<span className="text-sm text-slate-500">{data.notices.unread} unread</span>}>
-                {data.notices.items.length === 0 ? <p className="text-sm text-slate-500">No notifications yet.</p> : (
+            <SectionCard title="Notifications" extra={data.notices.unread > 0 ? <StatusBadge value={`${data.notices.unread} unread`} tone="Open" /> : <span className="text-xs text-[#64748b]">Inbox</span>}>
+                {data.notices.items.length === 0 ? <p className="text-sm text-[#64748b]">No notifications yet.</p> : (
                     <ul className="space-y-2 text-sm">
                         {data.notices.items.map((item) => (
-                            <li key={item.id} className="rounded-lg border border-slate-100 px-3 py-2">
-                                <p className="font-medium">{item.title}</p>
-                                <p className="text-slate-600">{item.message}</p>
-                                <div className="mt-1 flex gap-2">
-                                    {item.url && <a className="text-blue-700 underline" href={item.url}>Open</a>}
-                                    {!item.read && <button type="button" className="text-blue-700 underline" onClick={() => router.post(route('hrms.inbox.read', item.id))}>Mark read</button>}
+                            <li key={item.id} className={`rounded-lg border px-3 py-2 ${item.read ? 'border-[#e2e8f0] bg-white' : 'border-[#bfdbfe] bg-[#eff6ff]'}`}>
+                                <p className="flex items-center gap-2 font-medium text-[#0f172a]">
+                                    <Bell className="size-3.5 text-[#2563eb]" aria-hidden="true" />
+                                    {item.title}
+                                </p>
+                                <p className="mt-1 text-[#64748b]">{item.message}</p>
+                                <div className="mt-2 flex gap-3">
+                                    {item.url && <a className="text-sm font-medium text-[#2563eb] hover:underline" href={item.url}>Open</a>}
+                                    {!item.read && <button type="button" className="text-sm font-medium text-[#2563eb] hover:underline" onClick={() => router.post(route('hrms.inbox.read', item.id))}>Mark read</button>}
                                 </div>
                             </li>
                         ))}
@@ -97,15 +101,18 @@ export function WorkplacePanels({ workplace }: { workplace?: WorkplacePayload })
                 )}
             </SectionCard>
             <SectionCard title="New employee announcements">
-                {data.announcements.length === 0 ? <p className="text-sm text-slate-500">No welcome announcements yet.</p> : (
+                {data.announcements.length === 0 ? <p className="text-sm text-[#64748b]">No welcome announcements yet.</p> : (
                     <ul className="space-y-3">
                         {data.announcements.map((item) => (
-                            <li key={item.id} className="flex gap-3 text-sm">
-                                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white">{item.initials || 'HR'}</span>
-                                <span>
-                                    <span className="block font-medium">{item.title}</span>
-                                    <span className="text-slate-600">{item.message}</span>
-                                    {item.url && <a className="mt-1 block text-blue-700 underline" href={item.url}>View profile</a>}
+                            <li key={item.id} className="flex gap-3 rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm">
+                                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#eff6ff] text-xs font-semibold text-[#2563eb]">{item.initials || 'HR'}</span>
+                                <span className="min-w-0">
+                                    <span className="flex items-center gap-1.5 font-medium text-[#0f172a]">
+                                        <Megaphone className="size-3.5 text-[#64748b]" aria-hidden="true" />
+                                        {item.title}
+                                    </span>
+                                    <span className="mt-0.5 block text-[#64748b]">{item.message}</span>
+                                    {item.url && <a className="mt-1 inline-block text-sm font-medium text-[#2563eb] hover:underline" href={item.url}>View profile</a>}
                                 </span>
                             </li>
                         ))}
@@ -113,29 +120,35 @@ export function WorkplacePanels({ workplace }: { workplace?: WorkplacePayload })
                 )}
             </SectionCard>
             <SectionCard title="Upcoming birthdays">
-                {data.birthdays.today.length === 0 && data.birthdays.upcoming.length === 0 ? <p className="text-sm text-slate-500">No birthdays in the next 7 days.</p> : (
+                {data.birthdays.today.length === 0 && data.birthdays.upcoming.length === 0 ? <p className="text-sm text-[#64748b]">No birthdays in the next 7 days.</p> : (
                     <ul className="space-y-2 text-sm">
                         {data.birthdays.today.map((person) => (
-                            <li key={person.id} className="font-medium">{person.label} – {person.name} 🎂</li>
+                            <li key={person.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#e2e8f0] px-3 py-2">
+                                <span className="font-medium text-[#0f172a]">{person.name}</span>
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#d97706]"><Cake className="size-3.5" aria-hidden="true" />{person.label}</span>
+                            </li>
                         ))}
                         {data.birthdays.upcoming.map((person) => (
-                            <li key={person.id}>{person.label} – {person.name}</li>
+                            <li key={person.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#e2e8f0] px-3 py-2">
+                                <span className="text-[#0f172a]">{person.name}</span>
+                                <span className="text-xs text-[#64748b]">{person.label}</span>
+                            </li>
                         ))}
                     </ul>
                 )}
             </SectionCard>
             <ReminderList title="Today's reminders" rows={data.reminders.today} onOpen={setOpenCandidate} />
             <ReminderList title="Upcoming reminders" rows={data.reminders.upcoming} onOpen={setOpenCandidate} />
-            <ReminderList title="Overdue follow-ups" rows={data.reminders.overdue} onOpen={setOpenCandidate} tone="text-rose-700" />
+            <ReminderList title="Overdue follow-ups" rows={data.reminders.overdue} onOpen={setOpenCandidate} tone="text-[#dc2626]" />
             <SectionCard title="My assigned tasks">
                 {data.canAssignTasks && data.assignees.length > 0 && (
-                    <form className="mb-4 grid gap-2 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); taskForm.post(route('hrms.work-tasks.store')); }}>
+                    <form className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); taskForm.post(route('hrms.work-tasks.store')); }}>
                         <Input placeholder="Task title" value={taskForm.data.title} onChange={(event) => taskForm.setData('title', event.target.value)} />
-                        <select className="h-10 rounded-md border px-3 text-sm" value={taskForm.data.assignee_employee_id} onChange={(event) => taskForm.setData('assignee_employee_id', event.target.value)}>
+                        <select className="h-10 w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-3 text-sm" value={taskForm.data.assignee_employee_id} onChange={(event) => taskForm.setData('assignee_employee_id', event.target.value)}>
                             {data.assignees.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
                         </select>
                         <Input placeholder="Description" value={taskForm.data.description} onChange={(event) => taskForm.setData('description', event.target.value)} />
-                        <select className="h-10 rounded-md border px-3 text-sm" value={taskForm.data.priority} onChange={(event) => taskForm.setData('priority', event.target.value)}>
+                        <select className="h-10 w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-3 text-sm" value={taskForm.data.priority} onChange={(event) => taskForm.setData('priority', event.target.value)}>
                             <option value="low">Low</option>
                             <option value="medium">Medium</option>
                             <option value="high">High</option>
@@ -148,7 +161,7 @@ export function WorkplacePanels({ workplace }: { workplace?: WorkplacePayload })
                         <Button type="submit" disabled={taskForm.processing}>Assign task</Button>
                     </form>
                 )}
-                {data.tasks.length === 0 ? <p className="text-sm text-slate-500">No tasks are assigned in this view.</p> : (
+                {data.tasks.length === 0 ? <p className="text-sm text-[#64748b]">No tasks are assigned in this view.</p> : (
                     <ul className="space-y-3 text-sm">
                         {data.tasks.map((task) => <TaskItem key={task.id} task={task} />)}
                     </ul>
@@ -170,8 +183,8 @@ export function WorkplacePanels({ workplace }: { workplace?: WorkplacePayload })
 
 function ReminderList({ title, rows, onOpen, tone = 'text-slate-800' }: { title: string; rows: ReminderRow[]; onOpen: (id: number) => void; tone?: string }) {
     return (
-        <SectionCard title={title} extra={<span className="text-sm text-slate-400">{rows.length}</span>}>
-            {rows.length === 0 ? <p className="text-sm text-slate-500">Nothing in this list.</p> : (
+        <SectionCard title={title} extra={<span className="text-xs font-medium text-[#64748b]">{rows.length}</span>}>
+            {rows.length === 0 ? <p className="text-sm text-[#64748b]">Nothing in this list.</p> : (
                 <ul className="space-y-3 text-sm">
                     {rows.map((row) => <ReminderItem key={row.id} row={row} tone={tone} onOpen={onOpen} />)}
                 </ul>
@@ -184,11 +197,11 @@ function ReminderItem({ row, tone, onOpen }: { row: ReminderRow; tone: string; o
     const [when, setWhen] = useState(row.when.replace(' ', 'T').slice(0, 16));
 
     return (
-        <li className="rounded-lg border border-slate-100 px-3 py-2">
+        <li className="rounded-lg border border-[#e2e8f0] px-3 py-2">
             <p className={`font-medium ${tone}`}>{row.name}</p>
-            <p className="text-slate-600">{row.phone || 'No phone'} · {row.when} · {row.owner}</p>
-            <p className="text-slate-600">{row.notes}</p>
-            <p className="text-xs text-slate-500">{row.status}</p>
+            <p className="text-[#64748b]">{row.phone || 'No phone'} · {row.when} · {row.owner}</p>
+            <p className="text-[#64748b]">{row.notes}</p>
+            <p className="mt-1"><StatusBadge value={row.status} /></p>
             <div className="mt-2 flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant="outline" onClick={() => onOpen(row.candidateId)}>Candidate details</Button>
                 <Button type="button" size="sm" variant="outline" onClick={() => router.post(route('hrms.follow-ups.complete', row.id))}>Complete</Button>
@@ -204,14 +217,14 @@ function TaskItem({ task }: { task: TaskRow }) {
     const [note, setNote] = useState('');
 
     return (
-        <li className="rounded-lg border border-slate-100 px-3 py-2">
+        <li className="rounded-lg border border-[#e2e8f0] px-3 py-2">
             <div className="flex items-center justify-between gap-2">
-                <span className="font-medium">{task.title}</span>
-                <StatusBadge value={task.overdue ? 'Overdue' : task.status.replaceAll('_', ' ')} />
+                <span className="font-medium text-[#0f172a]">{task.title}</span>
+                <StatusBadge value={task.overdue ? 'Overdue' : taskLabel(task.status)} />
             </div>
-            <p className="text-slate-600">{task.assignee} · {task.priority}{task.dueOn ? ` · due ${task.dueOn}` : ''}</p>
+            <p className="text-[#64748b]">{task.assignee} · <StatusBadge value={priorityLabel(task.priority)} />{task.dueOn ? ` · due ${task.dueOn}` : ''}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-                <select className="h-8 rounded-md border px-2 text-sm" value={status} onChange={(event) => setStatus(event.target.value)}>
+                <select className="h-8 rounded-lg border border-[#e2e8f0] bg-white px-2 text-sm" value={status} onChange={(event) => setStatus(event.target.value)}>
                     <option value="assigned">Assigned</option>
                     <option value="in_progress">In Progress</option>
                     <option value="on_hold">On Hold</option>
@@ -225,11 +238,21 @@ function TaskItem({ task }: { task: TaskRow }) {
     );
 }
 
+function taskLabel(status: string): string {
+    return ({ assigned: 'Assigned', in_progress: 'In progress', on_hold: 'On Hold', completed: 'Completed', cancelled: 'Cancelled' } as Record<string, string>)[status] ?? status;
+}
+
+function priorityLabel(priority: string): string {
+    const known: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' };
+
+    return known[priority] ?? priority;
+}
+
 function Summary({ label, value }: { label: string; value: number }) {
     return (
-        <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
-            <dt className="text-slate-500">{label}</dt>
-            <dd className="font-semibold">{value}</dd>
+        <div className="flex items-center justify-between rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
+            <dt className="text-[#64748b]">{label}</dt>
+            <dd className="font-semibold text-[#0f172a]">{value}</dd>
         </div>
     );
 }

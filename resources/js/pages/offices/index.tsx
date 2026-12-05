@@ -1,12 +1,12 @@
 import { HrmsLayout, PageIntro } from '@/components/hrms/hrms-layout';
 import { OfficeMapPicker, type MapTiles } from '@/components/hrms/office-map';
-import { StatusBadge } from '@/components/hrms/section-card';
+import { SectionCard, StatusBadge } from '@/components/hrms/section-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { indiaToday, nextDate, zoneTimes, type ZoneTime } from '@/lib/shift-times';
 import type { HrmsPageProps } from '@/types/hrms';
 import { router, useForm } from '@inertiajs/react';
-import { Building2, CalendarDays, CircleCheck, MapPin, Pencil, Plus, ShieldCheck, Wifi } from 'lucide-react';
+import { Building2, CircleCheck, MapPin, Pencil, Plus, ShieldCheck, Wifi } from 'lucide-react';
 import { useState } from 'react';
 
 interface Verification {
@@ -63,6 +63,7 @@ const days = [
 ] as const;
 
 const decimalPattern = /^-?\d+(\.\d+)?$/;
+const fieldClass = 'h-10 w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-3 text-sm text-[#0f172a]';
 
 function blankOffice(timezone: string): OfficeFormData {
     return {
@@ -176,20 +177,17 @@ export default function OfficesPage({ workspace, offices, schedule, timezones, n
 
     return (
         <HrmsLayout workspace={workspace} title="Offices">
-            <p className="mb-3 text-sm text-slate-500">
-                <a href="/dashboard" className="hover:text-slate-800">Home</a>
-                <span className="px-1.5 text-slate-300">/</span>
-                Offices
-            </p>
+            <div className="flex min-w-0 flex-col gap-4">
             <PageIntro title="Offices & attendance" subtitle="Manage office locations, work schedules, and attendance verification." />
-            {notice && <p className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{notice}</p>}
+            {notice && <p className="rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-3 py-2 text-sm text-[#166534]">{notice}</p>}
             {!locationFieldsAvailable && (
-                <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <p className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-sm text-[#92400e]">
                     Location and GPS fields are visible here, but this database does not have the office location columns yet. Apply the office location migration before saving coordinates.
                 </p>
             )}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <SectionCard title="Working schedule" extra={<Button type="submit" form="office-schedule" disabled={scheduleForm.processing}>Save schedule</Button>}>
                 <form
+                    id="office-schedule"
                     onSubmit={(event) => {
                         event.preventDefault();
                         scheduleForm.clearErrors('work_end');
@@ -200,17 +198,8 @@ export default function OfficesPage({ workspace, offices, schedule, timezones, n
                         scheduleForm.put(route('hrms.offices.schedule'));
                     }}
                 >
-                    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-3">
-                            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><CalendarDays className="size-4" aria-hidden="true" /></span>
-                            <div>
-                                <h2 className="text-[15px] font-semibold text-slate-950">Working schedule</h2>
-                                <p className="mt-0.5 text-sm text-slate-500">Set your company&apos;s working hours and schedule. Each office uses its own time zone.</p>
-                            </div>
-                        </div>
-                        <Button type="submit" disabled={scheduleForm.processing}>Save schedule</Button>
-                    </div>
-                        <div className="grid items-end gap-3 lg:grid-cols-[repeat(3,minmax(0,11rem))_minmax(0,1fr)]">
+                    <p className="mb-4 text-sm text-[#64748b]">Set your company&apos;s working hours and schedule. Each office uses its own time zone.</p>
+                        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,11rem))_minmax(0,1fr)]">
                         <Field label="Work start (India time)" error={scheduleForm.errors.work_start}><Input type="time" value={scheduleForm.data.work_start} onChange={(event) => scheduleForm.setData('work_start', event.target.value)} /></Field>
                         <Field label="Work end (India time)" error={scheduleForm.errors.work_end}><Input type="time" value={scheduleForm.data.work_end} onChange={(event) => scheduleForm.setData('work_end', event.target.value)} /></Field>
                         <Field label="Grace minutes" error={scheduleForm.errors.grace_minutes}><Input type="number" min={0} max={120} value={scheduleForm.data.grace_minutes} onChange={(event) => scheduleForm.setData('grace_minutes', Number(event.target.value))} /></Field>
@@ -234,44 +223,44 @@ export default function OfficesPage({ workspace, offices, schedule, timezones, n
                                     </label>
                                 ))}
                             </div>
-                            {scheduleForm.errors.working_days && <p className="mt-1 text-xs text-rose-600">{scheduleForm.errors.working_days}</p>}
+                            {scheduleForm.errors.working_days && <p className="mt-1 text-xs text-[#991b1b]">{scheduleForm.errors.working_days}</p>}
                         </div>
                     </div>
-                    <div className="mt-4 grid gap-3 lg:grid-cols-3">
+                    <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
                         <ZonePreview title="Start in the United States (Preview for selected date)" date={previewDate} time={scheduleForm.data.work_start} />
                         <ZonePreview title={overnight ? 'End in the United States (Next India day)' : 'End in the United States'} date={endDate} time={scheduleForm.data.work_end} />
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                        <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
                             <label className="grid gap-1.5 text-sm">
                                 <span className="font-medium">Preview US times for date.</span>
                                 <Input type="date" value={previewDate} onChange={(event) => setPreviewDate(event.target.value)} />
                             </label>
-                            {overnight && <p className="mt-2 text-sm text-slate-600">The end time is earlier than the start time, so it is saved as the following day in India.</p>}
-                            <p className="mt-2 text-xs leading-5 text-slate-500">US times automatically adjust for daylight saving time. Converted times are a preview for the selected date.</p>
+                            {overnight && <p className="mt-2 text-sm text-[#64748b]">The end time is earlier than the start time, so it is saved as the following day in India.</p>}
+                            <p className="mt-2 text-xs leading-5 text-[#64748b]">US times automatically adjust for daylight saving time. Converted times are a preview for the selected date.</p>
                         </div>
                     </div>
-                    <p className="mt-3 text-xs text-slate-500">Hours are saved in India time and applied in each office time zone. An India office uses Asia/Kolkata.</p>
+                    <p className="mt-3 text-xs text-[#64748b]">Hours are saved in India time and applied in each office time zone. An India office uses Asia/Kolkata.</p>
                 </form>
-            </section>
-            <div className="mt-4 grid gap-4">
-                {offices.length === 0 && <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500">No offices are recorded for this company yet.</p>}
+            </SectionCard>
+            <div className="grid gap-4">
+                {offices.length === 0 && <p className="rounded-xl border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-4 py-8 text-center text-sm text-[#64748b]">No offices are recorded for this company yet.</p>}
                 {offices.map((office) => (
                     <OfficeCard key={`${office.id}-${office.latitude ?? ''}-${office.longitude ?? ''}-${office.mapLabel ?? ''}-${office.verificationRadiusMeters}-${office.gpsVerificationEnabled}`} office={office} timezones={timezones} locationFieldsAvailable={locationFieldsAvailable} mapLabelAvailable={mapLabelAvailable} mapTiles={mapTiles} detectedAddress={detectedAddress} />
                 ))}
             </div>
-            <section className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-4 shadow-sm sm:p-5">
+            <section className="rounded-xl border border-dashed border-[#e2e8f0] bg-white p-4 shadow-sm sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500"><Plus className="size-4" aria-hidden="true" /></span>
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-[#e2e8f0] text-[#64748b]"><Plus className="size-4" aria-hidden="true" /></span>
                         <div>
-                            <h2 className="text-[15px] font-semibold text-slate-950">Add another office</h2>
-                            <p className="mt-0.5 text-sm text-slate-500">Create a location with its own schedule and attendance verification settings.</p>
+                            <h2 className="text-[15px] font-semibold text-[#0f172a]">Add another office</h2>
+                            <p className="mt-0.5 text-sm text-[#64748b]">Create a location with its own schedule and attendance verification settings.</p>
                         </div>
                     </div>
                     {!adding && <Button type="button" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden="true" />Add office</Button>}
                 </div>
                 {adding && (
                     <form
-                        className="mt-5 grid gap-4 border-t border-slate-100 pt-5"
+                        className="mt-5 grid gap-4 border-t border-[#f1f5f9] pt-5"
                         onSubmit={(event) => {
                             event.preventDefault();
                             if (!checkLocation(officeForm)) {
@@ -295,18 +284,9 @@ export default function OfficesPage({ workspace, offices, schedule, timezones, n
                     </form>
                 )}
             </section>
+            </div>
         </HrmsLayout>
     );
-}
-
-function StatusChip({ icon, label, tone }: { icon: React.ReactNode; label: string; tone: 'green' | 'muted' | 'rose' }) {
-    const colors = {
-        green: 'bg-emerald-50 text-emerald-700',
-        muted: 'bg-slate-100 text-slate-600',
-        rose: 'bg-rose-50 text-rose-700',
-    };
-
-    return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${colors[tone]}`}>{icon}{label}</span>;
 }
 
 function OfficeCard({ office, timezones, locationFieldsAvailable, mapLabelAvailable, mapTiles, detectedAddress }: { office: OfficeRecord; timezones: string[]; locationFieldsAvailable: boolean; mapLabelAvailable: boolean; mapTiles?: MapTiles; detectedAddress: DetectedAddress }) {
@@ -338,20 +318,20 @@ function OfficeCard({ office, timezones, locationFieldsAvailable, mapLabelAvaila
     }
 
     return (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <section className="rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-sm sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3">
-                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Building2 className="size-4" aria-hidden="true" /></span>
+                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#eff6ff] text-[#2563eb]"><Building2 className="size-4" aria-hidden="true" /></span>
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-base font-semibold text-slate-950">{office.name}</h2>
+                            <h2 className="text-base font-semibold text-[#0f172a]">{office.name}</h2>
                             <StatusBadge value={office.status === 'active' ? 'Active' : 'Inactive'} />
                         </div>
                         <div className="mt-2 flex flex-wrap gap-2">
-                            <StatusChip icon={<MapPin className="size-3.5" aria-hidden="true" />} label={office.verification.locationConfigured ? 'Location configured' : 'Location not configured'} tone={office.verification.locationConfigured ? 'green' : 'muted'} />
-                            <StatusChip icon={<Wifi className="size-3.5" aria-hidden="true" />} label={office.verification.networkConfigured ? 'Approved network configured' : 'Approved network missing'} tone={office.verification.networkConfigured ? 'green' : 'rose'} />
-                            <StatusChip icon={<MapPin className="size-3.5" aria-hidden="true" />} label={office.verification.gpsEnabled ? 'GPS verification on' : 'GPS verification off'} tone="muted" />
-                            <StatusChip icon={<CircleCheck className="size-3.5" aria-hidden="true" />} label={office.verification.attendanceReady ? 'Attendance verification ready' : 'Attendance verification blocked'} tone={office.verification.attendanceReady ? 'green' : 'rose'} />
+                            <StatusBadge value={office.verification.locationConfigured ? 'Location configured' : 'Location not configured'} />
+                            <StatusBadge value={office.verification.networkConfigured ? 'Approved network configured' : 'Approved network missing'} />
+                            <StatusBadge value={office.verification.gpsEnabled ? 'GPS verification on' : 'GPS verification off'} />
+                            <StatusBadge value={office.verification.attendanceReady ? 'Attendance verification ready' : 'Attendance verification blocked'} />
                         </div>
                     </div>
                 </div>
@@ -360,31 +340,31 @@ function OfficeCard({ office, timezones, locationFieldsAvailable, mapLabelAvaila
             {!editing && (
             <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                 <div>
-                    <dt className="text-slate-500">Address</dt>
-                    <dd className="mt-0.5 font-medium text-slate-800">{office.address || 'Not recorded'}</dd>
+                    <dt className="text-[#64748b]">Address</dt>
+                    <dd className="mt-0.5 font-medium text-[#334155]">{office.address || 'Not recorded'}</dd>
                 </div>
                 <div>
-                    <dt className="text-slate-500">Time zone</dt>
-                    <dd className="mt-0.5 font-medium text-slate-800">{office.timezone}</dd>
+                    <dt className="text-[#64748b]">Time zone</dt>
+                    <dd className="mt-0.5 font-medium text-[#334155]">{office.timezone}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                    <dt className="text-slate-500">Attendance verification</dt>
-                    <dd className={`mt-1 rounded-lg px-3 py-2 ${office.verification.attendanceReady ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>{office.verification.message}</dd>
+                    <dt className="text-[#64748b]">Attendance verification</dt>
+                    <dd className={`mt-1 rounded-lg px-3 py-2 ${office.verification.attendanceReady ? 'border border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]' : 'border border-[#fde68a] bg-[#fffbeb] text-[#92400e]'}`}>{office.verification.message}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                    <dt className="text-slate-500">Map</dt>
-                    <dd className="mt-0.5 text-slate-700">{savedCoordinates}</dd>
+                    <dt className="text-[#64748b]">Map</dt>
+                    <dd className="mt-0.5 text-[#334155]">{savedCoordinates}</dd>
                 </div>
                 {office.networks.length > 0 && (
                     <div className="sm:col-span-2">
-                        <dt className="text-slate-500">Approved public networks</dt>
-                        <dd className="mt-1 flex flex-wrap gap-2">{office.networks.map((item) => <span key={item.id} className="rounded-md bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700">{item.cidr}</span>)}</dd>
+                        <dt className="text-[#64748b]">Approved public networks</dt>
+                        <dd className="mt-1 flex flex-wrap gap-2">{office.networks.map((item) => <span key={item.id} className="rounded-md bg-[#f8fafc] px-2 py-1 font-mono text-xs text-[#334155]">{item.cidr}</span>)}</dd>
                     </div>
                 )}
             </dl>
             )}
             {editing && (
-                <div className="mt-4 border-t border-slate-100 pt-4">
+                <div className="mt-4 border-t border-[#f1f5f9] pt-4">
                     <form
                         className="grid gap-4"
                         onSubmit={(event) => {
@@ -406,12 +386,12 @@ function OfficeCard({ office, timezones, locationFieldsAvailable, mapLabelAvaila
                             unsavedSelection={unsavedSelection}
                             belowDetails={(
                                 <div className="grid content-start gap-3">
-                                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800"><ShieldCheck className="size-4 text-blue-600" aria-hidden="true" />Attendance verification</h3>
-                                    <p className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${office.verification.attendanceReady ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+                                    <h3 className="flex items-center gap-2 text-sm font-semibold text-[#334155]"><ShieldCheck className="size-4 text-[#2563eb]" aria-hidden="true" />Attendance verification</h3>
+                                    <p className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${office.verification.attendanceReady ? 'bg-[#f0fdf4] text-[#166534]' : 'border border-[#fde68a] bg-[#fffbeb] text-[#92400e]'}`}>
                                         {office.verification.attendanceReady && <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
                                         <span>{office.verification.message}</span>
                                     </p>
-                                    {office.verification.methods.length > 0 && <p className="text-sm text-slate-600">Enabled methods: {office.verification.methods.join('; ')}.</p>}
+                                    {office.verification.methods.length > 0 && <p className="text-sm text-[#64748b]">Enabled methods: {office.verification.methods.join('; ')}.</p>}
                                     <label className="flex items-start gap-2 text-sm">
                                         <input
                                             type="checkbox"
@@ -422,18 +402,18 @@ function OfficeCard({ office, timezones, locationFieldsAvailable, mapLabelAvaila
                                         />
                                         <span>Require a browser location inside the radius, in addition to the approved public network. GPS by itself does not prove someone is in the office, and it does not replace the network check.</span>
                                     </label>
-                                    {form.errors.gps_verification_enabled && <p className="text-xs text-rose-600">{form.errors.gps_verification_enabled}</p>}
-                                    <p className="text-xs text-slate-500">A website cannot read the connected Wi-Fi name. Approved public networks remain the network check.</p>
+                                    {form.errors.gps_verification_enabled && <p className="text-xs text-[#991b1b]">{form.errors.gps_verification_enabled}</p>}
+                                    <p className="text-xs text-[#64748b]">A website cannot read the connected Wi-Fi name. Approved public networks remain the network check.</p>
                                     <div><Button type="button" variant="outline" disabled={form.processing} onClick={saveOffice}>Save verification</Button></div>
                                 </div>
                             )}
                             belowMap={(
                                 <div className="grid content-start gap-3">
-                                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Wifi className="size-4 text-blue-600" aria-hidden="true" />Approved public networks</h3>
-                            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                                <p className="text-xs font-medium text-slate-700">Public address observed for this company</p>
-                                <p className="mt-1 font-mono text-sm text-slate-900">{detectedAddress.ip ?? 'No public address'}</p>
-                                <p className="mt-1 text-xs text-slate-600">{detectedAddress.message} Each company keeps its own public office address. Addresses such as 192.168, 10.x, 172.16, and localhost are never saved.</p>
+                                    <h3 className="flex items-center gap-2 text-sm font-semibold text-[#334155]"><Wifi className="size-4 text-[#2563eb]" aria-hidden="true" />Approved public networks</h3>
+                            <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                                <p className="text-xs font-medium text-[#334155]">Public address observed for this company</p>
+                                <p className="mt-1 font-mono text-sm text-[#0f172a]">{detectedAddress.ip ?? 'No public address'}</p>
+                                <p className="mt-1 text-xs text-[#64748b]">{detectedAddress.message} Each company keeps its own public office address. Addresses such as 192.168, 10.x, 172.16, and localhost are never saved.</p>
                                 {detectedAddress.approvable && (
                                     <label className="mt-2 flex items-start gap-2 text-sm">
                                         <input type="checkbox" className="mt-1" checked={detected.data.confirm_detected} onChange={(event) => detected.setData('confirm_detected', event.target.checked)} />
@@ -441,16 +421,16 @@ function OfficeCard({ office, timezones, locationFieldsAvailable, mapLabelAvaila
                                     </label>
                                 )}
                                 {detectedAddress.approvable && <Button type="button" className="mt-2" size="sm" disabled={detected.processing || !detected.data.confirm_detected} onClick={approveDetected}>Approve detected address</Button>}
-                                {detected.errors.confirm_detected && <p className="mt-2 text-xs text-rose-600">{detected.errors.confirm_detected}</p>}
+                                {detected.errors.confirm_detected && <p className="mt-2 text-xs text-[#991b1b]">{detected.errors.confirm_detected}</p>}
                             </div>
-                            <p className="text-xs text-slate-500">These are public IP addresses or CIDR ranges. A private address such as 192.168.1.10 is not the address the server can verify. Wi-Fi names are not collected. Removing an address stops future clock-ins and clock-outs from it and does not rewrite existing attendance.</p>
+                            <p className="text-xs text-[#64748b]">These are public IP addresses or CIDR ranges. A private address such as 192.168.1.10 is not the address the server can verify. Wi-Fi names are not collected. Removing an address stops future clock-ins and clock-outs from it and does not rewrite existing attendance.</p>
                             {office.networks.length === 0 ? (
-                                <p className="text-sm text-slate-500">No approved network is configured. Clock-in at this office is blocked.</p>
+                                <p className="text-sm text-[#64748b]">No approved network is configured. Clock-in at this office is blocked.</p>
                             ) : (
                                 <ul className="space-y-2 text-sm">
                                     {office.networks.map((item) => (
-                                        <li key={item.id} className="flex items-center justify-between gap-3">
-                                            <span className="font-mono">{item.cidr}</span>
+                                        <li key={item.id} className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                                            <span className="min-w-0 font-mono break-all">{item.cidr}</span>
                                             <Button type="button" size="sm" variant="outline" onClick={() => router.delete(route('hrms.offices.networks.destroy', { office: office.id, network: item.id }))}>Remove</Button>
                                         </li>
                                     ))}
@@ -471,7 +451,7 @@ function OfficeCard({ office, timezones, locationFieldsAvailable, mapLabelAvaila
                                 />
                                 <Button type="button" disabled={network.processing} onClick={addNetwork}>Add</Button>
                             </div>
-                            {network.errors.cidr && <p className="text-xs text-rose-600">{network.errors.cidr}</p>}
+                            {network.errors.cidr && <p className="text-xs text-[#991b1b]">{network.errors.cidr}</p>}
                                 </div>
                             )}
                         />
@@ -516,20 +496,20 @@ function OfficeFields({
     belowMap?: React.ReactNode;
 }) {
     return (
-        <div className="grid items-start gap-4 xl:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-2">
             <div className="grid content-start gap-4">
             <section className="grid content-start gap-3">
-                <h3 className="text-sm font-semibold text-slate-800">Office details and address</h3>
+                <h3 className="text-sm font-semibold text-[#334155]">Office details and address</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Office name" error={form.errors.name}><Input value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} /></Field>
                     <Field label="Time zone" error={form.errors.timezone}>
-                        <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.data.timezone} onChange={(event) => form.setData('timezone', event.target.value)} aria-label="Time zone">
+                        <select className={fieldClass} value={form.data.timezone} onChange={(event) => form.setData('timezone', event.target.value)} aria-label="Time zone">
                             {timezones.map((zone) => <option key={zone}>{zone}</option>)}
                         </select>
                     </Field>
                     {includeStatus && (
                         <Field label="Status" error={form.errors.status}>
-                            <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.data.status} aria-label="Status" onChange={(event) => form.setData('status', event.target.value)}>
+                            <select className={fieldClass} value={form.data.status} aria-label="Status" onChange={(event) => form.setData('status', event.target.value)}>
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>
@@ -539,16 +519,16 @@ function OfficeFields({
                         <Field label="Physical office address" error={form.errors.address}><Input value={form.data.address} onChange={(event) => form.setData('address', event.target.value)} /></Field>
                     </div>
                 </div>
-                <p className="text-sm text-slate-600">Saved address: {savedAddress || 'not configured'}.</p>
+                <p className="text-sm text-[#64748b]">Saved address: {savedAddress || 'not configured'}.</p>
             </section>
             {belowDetails}
             </div>
             <div className="grid content-start gap-4">
             <section className="grid content-start gap-3">
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800"><MapPin className="size-4 text-blue-600" aria-hidden="true" />Map location and coordinates</h3>
-                <p className="text-sm text-slate-600">{coordinateSentence(savedLatitude, savedLongitude)}</p>
-                {unsavedSelection && <p className="text-sm text-slate-700">Unsaved selection: {form.data.latitude || 'blank'}, {form.data.longitude || 'blank'}.</p>}
-                <p className="text-xs text-slate-500">Pick a point on the map or type both coordinates. Addresses are not looked up automatically, because no approved geocoding service is configured.</p>
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-[#334155]"><MapPin className="size-4 text-[#2563eb]" aria-hidden="true" />Map location and coordinates</h3>
+                <p className="text-sm text-[#64748b]">{coordinateSentence(savedLatitude, savedLongitude)}</p>
+                {unsavedSelection && <p className="text-sm text-[#334155]">Unsaved selection: {form.data.latitude || 'blank'}, {form.data.longitude || 'blank'}.</p>}
+                <p className="text-xs text-[#64748b]">Pick a point on the map or type both coordinates. Addresses are not looked up automatically, because no approved geocoding service is configured.</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Map display name" error={form.errors.map_label}>
                         <Input disabled={!mapLabelAvailable} maxLength={120} value={form.data.map_label} onChange={(event) => form.setData('map_label', event.target.value)} placeholder="Optional name shown on the map" />
@@ -583,7 +563,7 @@ function OfficeFields({
                         >
                             Clear coordinates
                         </Button>
-                        {form.data.gps_verification_enabled && <p className="mt-1 text-xs text-slate-500">Turn off GPS verification before clearing the coordinates.</p>}
+                        {form.data.gps_verification_enabled && <p className="mt-1 text-xs text-[#64748b]">Turn off GPS verification before clearing the coordinates.</p>}
                     </div>
                 )}
                 {showGps && (
@@ -598,7 +578,7 @@ function OfficeFields({
                         <span>Require a browser location inside the radius, in addition to the approved public network. GPS by itself does not prove someone is in the office, and it does not replace the network check. A website cannot read the Wi-Fi name.</span>
                     </label>
                 )}
-                {showGps && form.errors.gps_verification_enabled && <p className="text-xs text-rose-600">{form.errors.gps_verification_enabled}</p>}
+                {showGps && form.errors.gps_verification_enabled && <p className="text-xs text-[#991b1b]">{form.errors.gps_verification_enabled}</p>}
             </section>
             {belowMap}
             </div>
@@ -608,7 +588,7 @@ function OfficeFields({
 
 function UsaFlag() {
     return (
-        <svg viewBox="0 0 190 100" className="mt-0.5 h-3.5 w-6 shrink-0 rounded-[2px] border border-slate-200" aria-hidden="true">
+        <svg viewBox="0 0 190 100" className="mt-0.5 h-3.5 w-6 shrink-0 rounded-[2px] border border-[#e2e8f0]" aria-hidden="true">
             <rect width="190" height="100" fill="#fff" />
             {Array.from({ length: 13 }, (_, index) => index % 2 === 0 ? <rect key={index} y={(index * 100) / 13} width="190" height={100 / 13} fill="#b22234" /> : null)}
             <rect width="80" height={(7 * 100) / 13} fill="#3c3b6e" />
@@ -620,20 +600,20 @@ function ZonePreview({ title, date, time }: { title: string; date: string; time:
     const rows = zoneTimes(date, time);
 
     return (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
-            <p className="flex items-start gap-2 text-sm font-medium text-slate-800">
+        <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-3">
+            <p className="flex items-start gap-2 text-sm font-medium text-[#334155]">
                 <UsaFlag />
                 {title}
             </p>
             {rows.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-500">Enter a time to see New York, Detroit, and Dallas.</p>
+                <p className="mt-1 text-xs text-[#64748b]">Enter a time to see New York, Detroit, and Dallas.</p>
             ) : (
-                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                <ul className="mt-2 space-y-1 text-sm text-[#334155]">
                     {rows.map((row: ZoneTime) => (
                         <li key={row.label}>
-                            <span className="text-slate-500">{row.label}: </span>
+                            <span className="text-[#64748b]">{row.label}: </span>
                             <span className="font-medium">{row.clock} {row.abbreviation}</span>
-                            {row.date && <span className="text-slate-500"> · {row.date}</span>}
+                            {row.date && <span className="text-[#64748b]"> · {row.date}</span>}
                         </li>
                     ))}
                 </ul>
@@ -643,5 +623,5 @@ function ZonePreview({ title, date, time }: { title: string; date: string; time:
 }
 
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
-    return <label className="grid gap-1.5 text-sm"><span className="text-sm leading-none font-medium">{label}</span>{children}{error && <span className="text-xs text-rose-600">{error}</span>}</label>;
+    return <label className="grid gap-1.5 text-sm"><span className="text-sm leading-none font-medium">{label}</span>{children}{error && <span className="text-xs text-[#991b1b]">{error}</span>}</label>;
 }

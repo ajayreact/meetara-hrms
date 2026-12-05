@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { router } from '@inertiajs/react';
 
 export interface OfferApprovalState {
@@ -18,8 +19,8 @@ export function OfferApprovals({ approvals, className = '' }: { approvals: Offer
     const waiting = approvals.legal !== null || approvals.templates.length > 0;
 
     return (
-        <section className={`rounded-2xl border border-amber-200/80 bg-gradient-to-br from-white to-amber-50/40 p-4 shadow-sm ${className}`.trim()}>
-            <h2 className="text-base font-semibold text-slate-950">Pending Approvals</h2>
+        <section className={`rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-sm ${className}`.trim()}>
+            <h2 className="text-[15px] font-semibold text-[#0f172a]">Pending Approvals</h2>
             <p className="mt-1 text-sm leading-5 text-slate-600">Approve India legal details and Appointment Letters from People → Offer templates. Your changes activate immediately.</p>
             {!waiting && (
                 <p className="mt-3 rounded-xl border border-dashed border-amber-200 bg-white/70 px-3 py-2.5 text-sm text-slate-500">No India legal details or appointment letters are waiting.</p>
@@ -37,7 +38,7 @@ export function OfferApprovals({ approvals, className = '' }: { approvals: Offer
                         {approvals.legal.own ? (
                             <p className="max-w-xs text-sm text-slate-600">Waiting for Head of Operations to approve.</p>
                         ) : (
-                            <button className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white" type="button" onClick={() => router.post(route('hrms.offer-letters.legal.verify'), { confirm: 'VERIFY', country: 'india' })}>Approve legal details</button>
+                            <Button type="button" onClick={() => router.post(route('hrms.offer-letters.legal.verify'), { confirm: 'VERIFY', country: 'india' })}>Approve legal details</Button>
                         )}
                     </div>
                 </article>
@@ -52,7 +53,7 @@ export function OfferApprovals({ approvals, className = '' }: { approvals: Offer
                         {template.own ? (
                             <p className="max-w-xs text-sm text-slate-600">Waiting for Head of Operations to approve.</p>
                         ) : (
-                            <button className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white" type="button" onClick={() => router.post(route('hrms.offer-letters.templates.approve', template.id), { confirm: 'APPROVE' })}>Approve</button>
+                            <Button type="button" onClick={() => router.post(route('hrms.offer-letters.templates.approve', template.id), { confirm: 'APPROVE' })}>Approve</Button>
                         )}
                     </div>
                 </article>

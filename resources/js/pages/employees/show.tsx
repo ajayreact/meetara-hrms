@@ -180,38 +180,39 @@ export default function EmployeeShowPage({ workspace, employee, options, canMana
 
     return (
         <HrmsLayout workspace={workspace} title={employee.name}>
-            {notice && <p className={`mb-3 rounded-lg px-3 py-2 text-sm ${noticeTone === 'error' ? 'bg-rose-50 text-rose-900' : 'bg-emerald-50 text-emerald-900'}`}>{notice}</p>}
-            <section className="mb-4 overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-sky-50 to-white p-4 sm:p-5">
+            <div className="flex min-w-0 flex-col gap-4">
+            {notice && <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone === 'error' ? 'border-[#fecaca] bg-[#fef2f2] text-[#991b1b]' : 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'}`}>{notice}</p>}
+            <section className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
                     <div className="flex min-w-0 items-center gap-4">
-                        <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xl font-semibold text-white">{initials(employee.name)}</span>
+                        <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-xl font-semibold text-white">{initials(employee.name)}</span>
                         <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                                <h1 className="text-2xl font-semibold tracking-tight text-slate-950">{employee.name}</h1>
+                                <h1 className="text-xl font-semibold tracking-tight text-[#0f172a] md:text-2xl">{employee.name}</h1>
                                 <StatusBadge value={employee.status} />
                             </div>
-                            <p className="mt-1 text-sm text-slate-600">
+                            <p className="mt-1 text-sm text-[#64748b]">
                                 {[employee.designation, employee.code, labels[employee.employmentType] ?? employee.employmentType, labels[employee.workMode] ?? employee.workMode].filter(Boolean).join(' · ')}
                             </p>
                         </div>
                     </div>
                     <Button type="button" variant="outline" asChild><Link href={route('hrms.employees')}>Back to directory</Link></Button>
                 </div>
-                <dl className="grid gap-3 border-t border-slate-100 px-4 py-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                <dl className="grid grid-cols-1 gap-3 border-t border-[#e2e8f0] px-4 py-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                     {meta.map((item) => (
                         <div key={item.label} className="min-w-0">
-                            <dt className="flex items-center gap-1.5 text-xs text-slate-500">
+                            <dt className="flex items-center gap-1.5 text-xs text-[#64748b]">
                                 <item.icon className="size-3.5 shrink-0" aria-hidden="true" />
                                 {item.label}
                             </dt>
-                            <dd className="mt-0.5 truncate text-sm font-medium text-slate-900">{item.value}</dd>
+                            <dd className="mt-0.5 truncate text-sm font-medium text-[#0f172a]">{item.value}</dd>
                         </div>
                     ))}
                 </dl>
             </section>
             <PageTabs label="Employee record" tabs={tabs} value={tab} onChange={setTab} />
             <TabPanel id="overview" active={tab === 'overview'}>
-                <div className="grid items-start gap-4 xl:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                     <div className="grid gap-4">
                         <SectionCard title="Employment summary">
                             <dl className="grid gap-3 sm:grid-cols-2">
@@ -223,17 +224,17 @@ export default function EmployeeShowPage({ workspace, employee, options, canMana
                             </dl>
                             {onboarding.started && required.length > 0 && (
                                 <div className="mt-4">
-                                    <div className="mb-1 flex justify-between text-xs text-slate-500">
+                                    <div className="mb-1 flex justify-between text-xs text-[#64748b]">
                                         <span>Required checklist</span>
                                         <span>{completed}/{required.length}</span>
                                     </div>
-                                    <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={required.length} aria-valuenow={completed} aria-label="Required checklist">
-                                        <div className="h-full bg-blue-600" style={{ width: `${Math.round((completed / required.length) * 100)}%` }} />
+                                    <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]" role="progressbar" aria-valuemin={0} aria-valuemax={required.length} aria-valuenow={completed} aria-label="Required checklist">
+                                        <div className="h-full bg-[#2563eb]" style={{ width: `${Math.round((completed / required.length) * 100)}%` }} />
                                     </div>
                                 </div>
                             )}
                             {canManage && employee.invitation && employee.invitation.state !== 'none' && employee.invitation.state !== 'accepted' && (
-                                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+                                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e2e8f0] pt-4">
                                     <Button type="button" size="sm" variant="outline" onClick={() => router.post(route('hrms.employees.invitation', employee.id))}>
                                         {employee.invitation.state === 'not_sent' ? 'Send invitation' : 'Resend invitation'}
                                     </Button>
@@ -243,22 +244,22 @@ export default function EmployeeShowPage({ workspace, employee, options, canMana
                                 </div>
                             )}
                             {canManage && employee.statusValue !== 'inactive' && employee.invitation?.state !== 'pending' && employee.invitation?.state !== 'expired' && employee.invitation?.state !== 'not_sent' && (
-                                <div className="mt-4 border-t border-slate-100 pt-4">
+                                <div className="mt-4 border-t border-[#e2e8f0] pt-4">
                                     <Button type="button" size="sm" variant="outline" onClick={() => router.post(route('hrms.employees.status', employee.id), { status: 'inactive' })}>Deactivate employee</Button>
                                 </div>
                             )}
                         </SectionCard>
                         {activity.ready && (
                             <SectionCard title="Recent activity" extra={<Button type="button" variant="outline" size="sm" onClick={() => setTab('activity')}>View all</Button>}>
-                                {activity.events.length === 0 ? <p className="text-sm text-slate-600">No record events are stored for this employee.</p> : (
+                                {activity.events.length === 0 ? <p className="text-sm text-[#64748b]">No record events are stored for this employee.</p> : (
                                     <ul className="grid gap-3">
                                         {activity.events.slice(0, 4).map((event) => (
-                                            <li key={event.id} className="flex items-start justify-between gap-3 text-sm">
+                                            <li key={event.id} className="flex items-start justify-between gap-3 rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm">
                                                 <span className="min-w-0">
-                                                    <span className="block font-medium text-slate-900">{event.action}</span>
-                                                    {event.detail && <span className="block text-xs text-slate-500">{event.detail}</span>}
+                                                    <span className="block font-medium text-[#0f172a]">{event.action}</span>
+                                                    {event.detail && <span className="block text-xs text-[#64748b]">{event.detail}</span>}
                                                 </span>
-                                                <span className="shrink-0 text-xs text-slate-500">{displayDate(event.at)}</span>
+                                                <span className="shrink-0 text-xs text-[#64748b]">{displayDate(event.at)}</span>
                                             </li>
                                         ))}
                                     </ul>
@@ -270,8 +271,8 @@ export default function EmployeeShowPage({ workspace, employee, options, canMana
                         <EditEmployee employee={employee} options={options} workspaceRole={workspace.role} onInvalid={() => setTab('overview')} />
                     ) : (
                         <SectionCard title="Profile">
-                            <p className="text-sm text-slate-600">Your account can view this record. Employment fields are changed by Head of Operations or HR.</p>
-                            <p className="mt-2 text-sm text-slate-700">Phone: {employee.phone ?? 'Not recorded'}</p>
+                            <p className="text-sm text-[#64748b]">Your account can view this record. Employment fields are changed by Head of Operations or HR.</p>
+                            <p className="mt-2 text-sm text-[#0f172a]">Phone: {employee.phone ?? 'Not recorded'}</p>
                         </SectionCard>
                     )}
                 </div>
@@ -286,14 +287,14 @@ export default function EmployeeShowPage({ workspace, employee, options, canMana
                 <TabPanel id="offers" active={tab === 'offers'}>
                     <SectionCard title="Offer letters" extra={<Button type="button" variant="outline" asChild><Link href={route('hrms.offer-letters')}>Open offer letters</Link></Button>}>
                         {offerLetters.letters.length === 0 ? (
-                            <p className="text-sm text-slate-600">No offer letter is linked to this employee. Issuance stays on the offer letters page.</p>
+                            <p className="text-sm text-[#64748b]">No offer letter is linked to this employee. Issuance stays on the offer letters page.</p>
                         ) : (
-                            <ul className="divide-y divide-slate-100">
+                            <ul className="grid gap-2">
                                 {offerLetters.letters.map((letter) => (
-                                    <li key={letter.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                                    <li key={letter.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2e8f0] px-3 py-3 text-sm">
                                         <span>
-                                            <span className="font-medium">{letter.position}</span>
-                                            <span className="block text-xs text-slate-500">Version {letter.version}</span>
+                                            <span className="font-medium text-[#0f172a]">{letter.position}</span>
+                                            <span className="block text-xs text-[#64748b]">Version {letter.version}</span>
                                         </span>
                                         <StatusBadge value={letter.status} />
                                     </li>
@@ -306,16 +307,16 @@ export default function EmployeeShowPage({ workspace, employee, options, canMana
             {activity.ready && (
                 <TabPanel id="activity" active={tab === 'activity'}>
                     <SectionCard title="Record events">
-                        {activity.events.length === 0 ? <p className="text-sm text-slate-600">No record events are stored for this employee.</p> : (
-                            <ul className="divide-y divide-slate-100">
+                        {activity.events.length === 0 ? <p className="text-sm text-[#64748b]">No record events are stored for this employee.</p> : (
+                            <ul className="grid gap-2">
                                 {activity.events.map((event) => (
-                                    <li key={event.id} className="py-3 text-sm">
+                                    <li key={event.id} className="rounded-lg border border-[#e2e8f0] px-3 py-3 text-sm">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <p className="font-medium text-slate-900">{event.action}</p>
-                                            <p className="text-xs text-slate-500">{event.actor ?? 'Not recorded'}{event.at ? ` · ${event.at}` : ''}</p>
+                                            <p className="font-medium text-[#0f172a]">{event.action}</p>
+                                            <p className="text-xs text-[#64748b]">{event.actor ?? 'Not recorded'}{event.at ? ` · ${event.at}` : ''}</p>
                                         </div>
-                                        {event.detail && <p className="mt-1 text-slate-600">{event.detail}</p>}
-                                        {event.note && <p className="mt-1 text-slate-700">{event.note}</p>}
+                                        {event.detail && <p className="mt-1 text-[#64748b]">{event.detail}</p>}
+                                        {event.note && <p className="mt-1 text-[#0f172a]">{event.note}</p>}
                                     </li>
                                 ))}
                             </ul>
@@ -323,6 +324,7 @@ export default function EmployeeShowPage({ workspace, employee, options, canMana
                     </SectionCard>
                 </TabPanel>
             )}
+            </div>
         </HrmsLayout>
     );
 }
@@ -346,12 +348,14 @@ function invitationText(invitation: EmployeeDetail['invitation']): string {
 
 function Fact({ label, value }: { label: string; value: string }) {
     return (
-        <div>
-            <dt className="text-xs text-slate-500">{label}</dt>
-            <dd className="text-sm font-medium text-slate-900">{value}</dd>
+        <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
+            <dt className="text-xs text-[#64748b]">{label}</dt>
+            <dd className="text-sm font-medium text-[#0f172a]">{value}</dd>
         </div>
     );
 }
+
+const selectClass = 'h-10 w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-3 text-sm text-[#0f172a]';
 
 function EditEmployee({ employee, options, workspaceRole, onInvalid }: { employee: EmployeeDetail; options: ShowPageProps['options']; workspaceRole: string; onInvalid: () => void }) {
     const form = useForm({
@@ -389,17 +393,17 @@ function EditEmployee({ employee, options, workspaceRole, onInvalid }: { employe
                 }}
             >
                 <fieldset className="grid gap-3">
-                    <legend className="text-sm font-semibold text-slate-800">Personal information</legend>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <legend className="text-sm font-semibold text-[#0f172a]">Personal information</legend>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field label="First name" error={form.errors.first_name}><Input value={form.data.first_name} onChange={(event) => form.setData('first_name', event.target.value)} /></Field>
                         <Field label="Last name" error={form.errors.last_name}><Input value={form.data.last_name} onChange={(event) => form.setData('last_name', event.target.value)} /></Field>
                         <Field label="Work email" error={form.errors.email}><Input type="email" value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} /></Field>
                         <Field label="Phone" error={form.errors.phone}><Input value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} /></Field>
                     </div>
                 </fieldset>
-                <fieldset className="grid gap-3 border-t border-slate-100 pt-4">
-                    <legend className="text-sm font-semibold text-slate-800">Employment information</legend>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                <fieldset className="grid gap-3 border-t border-[#e2e8f0] pt-4">
+                    <legend className="text-sm font-semibold text-[#0f172a]">Employment information</legend>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field label="Employee ID" error={form.errors.employee_code}><Input value={form.data.employee_code} onChange={(event) => form.setData('employee_code', event.target.value)} /></Field>
                         <Field label="Joining date" error={form.errors.date_of_joining}><Input type="date" value={form.data.date_of_joining} onChange={(event) => form.setData('date_of_joining', event.target.value)} /></Field>
                         <Field label="Date of birth" error={form.errors.date_of_birth}><Input type="date" value={form.data.date_of_birth} onChange={(event) => form.setData('date_of_birth', event.target.value)} /></Field>
@@ -408,17 +412,17 @@ function EditEmployee({ employee, options, workspaceRole, onInvalid }: { employe
                         <Field label="Office" error={form.errors.location_id}><Select value={form.data.location_id} onChange={(value) => form.setData('location_id', value)} options={options.offices} /></Field>
                         <Field label="Reporting manager" error={form.errors.manager_id}>
                             <Select value={form.data.manager_id} onChange={(value) => form.setData('manager_id', value)} options={options.managers} />
-                            <span className="text-xs text-slate-500">Ajay is Head of Operations for every office. HR and a Team Lead report to him. Other employees report to him, to HR, or to a Team Lead. A designation named Team Lead does not add someone.</span>
+                            <span className="text-xs text-[#64748b]">Ajay is Head of Operations for every office. HR and a Team Lead report to him. Other employees report to him, to HR, or to a Team Lead. A designation named Team Lead does not add someone.</span>
                         </Field>
                         <Field label="Employment type" error={form.errors.employment_type}>
-                            <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={form.data.employment_type} onChange={(event) => form.setData('employment_type', event.target.value)}>
+                            <select className={selectClass} value={form.data.employment_type} onChange={(event) => form.setData('employment_type', event.target.value)}>
                                 <option value="full_time">Full time</option>
                                 <option value="part_time">Part time</option>
                                 <option value="contract">Contract</option>
                             </select>
                         </Field>
                         <Field label="Work mode" error={form.errors.work_mode}>
-                            <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={form.data.work_mode} onChange={(event) => form.setData('work_mode', event.target.value)}>
+                            <select className={selectClass} value={form.data.work_mode} onChange={(event) => form.setData('work_mode', event.target.value)}>
                                 <option value="office">Office</option>
                                 <option value="remote">Remote</option>
                                 <option value="hybrid">Hybrid</option>
@@ -426,14 +430,14 @@ function EditEmployee({ employee, options, workspaceRole, onInvalid }: { employe
                             </select>
                         </Field>
                         <Field label="Holiday calendar" error={form.errors.holiday_calendar}>
-                            <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={form.data.holiday_calendar} onChange={(event) => form.setData('holiday_calendar', event.target.value)}>
+                            <select className={selectClass} value={form.data.holiday_calendar} onChange={(event) => form.setData('holiday_calendar', event.target.value)}>
                                 <option value="india">India</option>
                                 <option value="usa">United States</option>
                             </select>
                         </Field>
                         {employee.login !== 'Not linked' && (
                             <Field label="Access level" error={form.errors.role}>
-                                <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={form.data.role} onChange={(event) => form.setData('role', event.target.value)}>
+                                <select className={selectClass} value={form.data.role} onChange={(event) => form.setData('role', event.target.value)}>
                                     <option value="">Keep the current access level</option>
                                     {options.roles.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
                                 </select>
@@ -458,14 +462,14 @@ function Field({ label, error, children }: { label: string; error?: string; chil
         <div className="grid gap-1.5 text-sm">
             <Label>{label}</Label>
             {children}
-            {error && <span className="text-xs text-rose-600">{error}</span>}
+            {error && <span className="text-xs text-[#dc2626]">{error}</span>}
         </div>
     );
 }
 
 function Select({ value, onChange, options }: { value: string; onChange: (value: string) => void; options: NamedOption[] }) {
     return (
-        <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={value} onChange={(event) => onChange(event.target.value)}>
+        <select className={selectClass} value={value} onChange={(event) => onChange(event.target.value)}>
             <option value="">Not assigned</option>
             {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
         </select>
@@ -480,22 +484,22 @@ function OnboardingPanel({ employeeId, onboarding, completed, total }: { employe
     return (
         <div className="grid gap-4">
             <SectionCard title="Required checklist" extra={<StatusBadge value={onboarding.status} />}>
-                {!onboarding.ready && <p className="text-sm text-slate-600">Onboarding storage is not ready on this database.</p>}
+                {!onboarding.ready && <p className="text-sm text-[#64748b]">Onboarding storage is not ready on this database.</p>}
                 {onboarding.ready && !onboarding.started && (
                     <div className="grid gap-3">
-                        <p className="text-sm text-slate-600">This employee record does not complete onboarding by itself.</p>
+                        <p className="text-sm text-[#64748b]">This employee record does not complete onboarding by itself.</p>
                         {onboarding.canStart && <div><Button type="button" onClick={() => router.post(route('hrms.employees.onboarding', employeeId))}>Start onboarding checklist</Button></div>}
                     </div>
                 )}
                 {onboarding.started && (
                     <>
-                        <p className="mb-3 text-sm text-slate-600">{completed} of {total} required items are complete.</p>
+                        <p className="mb-3 text-sm text-[#64748b]">{completed} of {total} required items are complete.</p>
                         <ul className="grid gap-2">
                             {requiredTasks.map((task) => (
-                                <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2">
+                                <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2e8f0] px-3 py-2">
                                     <div>
-                                        <p className="text-sm font-medium text-slate-900">{task.title}</p>
-                                        {task.completedBy && <p className="text-xs text-slate-500">{task.completedBy}{task.completedAt ? ` · ${task.completedAt}` : ''}</p>}
+                                        <p className="text-sm font-medium text-[#0f172a]">{task.title}</p>
+                                        {task.completedBy && <p className="text-xs text-[#64748b]">{task.completedBy}{task.completedAt ? ` · ${task.completedAt}` : ''}</p>}
                                     </div>
                                     <StatusBadge value={task.status} />
                                 </li>
@@ -506,25 +510,25 @@ function OnboardingPanel({ employeeId, onboarding, completed, total }: { employe
             </SectionCard>
             {onboarding.ready && onboarding.started && (
                 <SectionCard title="Historical tasks">
-                    <p className="text-sm text-slate-600">These tasks are not part of the required checklist. Their outcome does not change whether the required checklist is complete.</p>
-                    {onboarding.status === 'Completed' && <p className="mt-2 text-sm text-slate-700">The required checklist is complete.</p>}
-                    {historicalOpen && <p className="mt-2 text-sm text-slate-700">Some historical tasks are still open.</p>}
-                    {!onboarding.decisionsReady && <p className="mt-2 text-sm text-amber-800">Decision storage is not ready on this database.</p>}
-                    {historicalTasks.length === 0 ? <p className="mt-3 text-sm text-slate-600">No historical tasks are recorded for this employee.</p> : (
+                    <p className="text-sm text-[#64748b]">These tasks are not part of the required checklist. Their outcome does not change whether the required checklist is complete.</p>
+                    {onboarding.status === 'Completed' && <p className="mt-2 text-sm text-[#334155]">The required checklist is complete.</p>}
+                    {historicalOpen && <p className="mt-2 text-sm text-[#334155]">Some historical tasks are still open.</p>}
+                    {!onboarding.decisionsReady && <p className="mt-2 text-sm text-[#92400e]">Decision storage is not ready on this database.</p>}
+                    {historicalTasks.length === 0 ? <p className="mt-3 text-sm text-[#64748b]">No historical tasks are recorded for this employee.</p> : (
                         <div className="mt-3 grid gap-2">
                             {historicalTasks.map((task) => (
-                                <details key={task.id} className="rounded-lg border border-slate-100 px-3 py-2">
+                                <details key={task.id} className="rounded-lg border border-[#e2e8f0] px-3 py-2">
                                     <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2">
                                         <span>
-                                            <span className="text-sm font-medium text-slate-900">{task.title}</span>
-                                            {task.note && <span className="block text-xs text-slate-500">{task.note}</span>}
+                                            <span className="text-sm font-medium text-[#0f172a]">{task.title}</span>
+                                            {task.note && <span className="block text-xs text-[#64748b]">{task.note}</span>}
                                         </span>
                                         <StatusBadge value={task.status} />
                                     </summary>
-                                    <div className="mt-3 border-t border-slate-100 pt-3">
-                                        {task.decisionNote && <p className="text-sm text-slate-700">{task.decisionNote}</p>}
-                                        {task.status === 'Completed' && task.completedBy && <p className="text-xs text-slate-500">{task.completedBy}{task.completedAt ? ` · ${task.completedAt}` : ''}</p>}
-                                        {task.status !== 'Completed' && task.decisionBy && <p className="text-xs text-slate-500">Decision recorded by {task.decisionBy}{task.decisionAt ? ` · ${task.decisionAt}` : ''}</p>}
+                                    <div className="mt-3 border-t border-[#e2e8f0] pt-3">
+                                        {task.decisionNote && <p className="text-sm text-[#334155]">{task.decisionNote}</p>}
+                                        {task.status === 'Completed' && task.completedBy && <p className="text-xs text-[#64748b]">{task.completedBy}{task.completedAt ? ` · ${task.completedAt}` : ''}</p>}
+                                        {task.status !== 'Completed' && task.decisionBy && <p className="text-xs text-[#64748b]">Decision recorded by {task.decisionBy}{task.decisionAt ? ` · ${task.decisionAt}` : ''}</p>}
                                         {onboarding.canDecide && <HistoricalDecisionForm employeeId={employeeId} taskId={task.id} />}
                                     </div>
                                 </details>
@@ -539,30 +543,30 @@ function OnboardingPanel({ employeeId, onboarding, completed, total }: { employe
 
 function DocumentsPanel({ employeeId, onboarding }: { employeeId: number; onboarding: OnboardingState }) {
     if (!onboarding.ready) {
-        return <SectionCard title="Documents"><p className="text-sm text-slate-600">Document storage is not ready on this database.</p></SectionCard>;
+        return <SectionCard title="Documents"><p className="text-sm text-[#64748b]">Document storage is not ready on this database.</p></SectionCard>;
     }
 
     if (!onboarding.canUpload && !onboarding.canReview && onboarding.documents.length === 0) {
-        return <SectionCard title="Documents"><p className="text-sm text-slate-600">Document files stay with the employee and with Head of Operations or HR.</p></SectionCard>;
+        return <SectionCard title="Documents"><p className="text-sm text-[#64748b]">Document files stay with the employee and with Head of Operations or HR.</p></SectionCard>;
     }
 
     if (!onboarding.started) {
-        return <SectionCard title="Documents"><p className="text-sm text-slate-600">Start the onboarding checklist before uploading documents.</p></SectionCard>;
+        return <SectionCard title="Documents"><p className="text-sm text-[#64748b]">Start the onboarding checklist before uploading documents.</p></SectionCard>;
     }
 
     return (
         <div className="grid gap-4">
             <SectionCard title="Documents">
-                {onboarding.documents.length === 0 ? <p className="text-sm text-slate-600">No documents uploaded yet.</p> : (
+                {onboarding.documents.length === 0 ? <p className="text-sm text-[#64748b]">No documents uploaded yet.</p> : (
                     <ul className="grid gap-3">
                         {onboarding.documents.map((document) => (
-                            <li key={document.id} className="rounded-lg border border-slate-100 px-3 py-3">
+                            <li key={document.id} className="rounded-lg border border-[#e2e8f0] px-3 py-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div>
-                                        <p className="text-sm font-medium text-slate-900">{document.category}</p>
-                                        <p className="text-xs text-slate-500">{document.fileName} · {document.uploadedAt}</p>
-                                        {document.reviewer && <p className="text-xs text-slate-500">{document.reviewer}{document.reviewedAt ? ` · ${document.reviewedAt}` : ''}</p>}
-                                        {document.note && <p className="mt-1 text-sm text-slate-600">{document.note}</p>}
+                                        <p className="text-sm font-medium text-[#0f172a]">{document.category}</p>
+                                        <p className="text-xs text-[#64748b]">{document.fileName} · {document.uploadedAt}</p>
+                                        {document.reviewer && <p className="text-xs text-[#64748b]">{document.reviewer}{document.reviewedAt ? ` · ${document.reviewedAt}` : ''}</p>}
+                                        {document.note && <p className="mt-1 text-sm text-[#64748b]">{document.note}</p>}
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <StatusBadge value={document.status} />
@@ -595,20 +599,20 @@ function HistoricalDecisionForm({ employeeId, taskId }: { employeeId: number; ta
 
     return (
         <form className="mt-3 grid gap-2" onSubmit={submit}>
-            <label className="text-sm text-slate-700" htmlFor={`historical-outcome-${taskId}`}>Outcome
-                <select id={`historical-outcome-${taskId}`} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.data.outcome} onChange={(event) => form.setData('outcome', event.target.value)}>
+            <label className="text-sm text-[#334155]" htmlFor={`historical-outcome-${taskId}`}>Outcome
+                <select id={`historical-outcome-${taskId}`} className={`mt-1 ${selectClass}`} value={form.data.outcome} onChange={(event) => form.setData('outcome', event.target.value)}>
                     <option value="completed">Completed</option>
                     <option value="not_applicable">Not applicable</option>
                     <option value="pending">Still open</option>
                 </select>
             </label>
-            <label className="text-sm text-slate-700" htmlFor={`historical-note-${taskId}`}>Decision note
-                <textarea id={`historical-note-${taskId}`} className="mt-1 min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
+            <label className="text-sm text-[#334155]" htmlFor={`historical-note-${taskId}`}>Decision note
+                <textarea id={`historical-note-${taskId}`} className="mt-1 min-h-20 w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-3 py-2 text-sm text-[#0f172a]" value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
             </label>
-            {form.errors.outcome && <span className="text-xs text-rose-600">{form.errors.outcome}</span>}
-            {form.errors.note && <span className="text-xs text-rose-600">{form.errors.note}</span>}
-            {form.errors.confirm && <span className="text-xs text-rose-600">{form.errors.confirm}</span>}
-            <label className="flex items-center gap-2 text-sm text-slate-600">
+            {form.errors.outcome && <span className="text-xs text-[#dc2626]">{form.errors.outcome}</span>}
+            {form.errors.note && <span className="text-xs text-[#dc2626]">{form.errors.note}</span>}
+            {form.errors.confirm && <span className="text-xs text-[#dc2626]">{form.errors.confirm}</span>}
+            <label className="flex items-center gap-2 text-sm text-[#64748b]">
                 <input type="checkbox" checked={form.data.confirm} onChange={(event) => form.setData('confirm', event.target.checked)} />
                 Confirm this decision with RECORD
             </label>
@@ -628,7 +632,7 @@ function UploadForm({ employeeId, categories }: { employeeId: number; categories
     return (
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={submit}>
             <Field label="Category" error={form.errors.category}>
-                <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={form.data.category} onChange={(event) => form.setData('category', event.target.value)}>
+                <select className={selectClass} value={form.data.category} onChange={(event) => form.setData('category', event.target.value)}>
                     {categories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
                 </select>
             </Field>
@@ -653,18 +657,18 @@ function ReviewForm({ employeeId, documentId }: { employeeId: number; documentId
     }
 
     return (
-        <form className="mt-3 grid gap-2 border-t border-slate-100 pt-3" onSubmit={submit}>
+        <form className="mt-3 grid gap-2 border-t border-[#e2e8f0] pt-3" onSubmit={submit}>
             <div className="grid gap-2 sm:grid-cols-2">
-                <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={form.data.status} onChange={(event) => form.setData('status', event.target.value)} aria-label="Review status">
+                <select className={selectClass} value={form.data.status} onChange={(event) => form.setData('status', event.target.value)} aria-label="Review status">
                     <option value="under_review">Under Review</option>
                     <option value="verified">Verified</option>
                     <option value="rejected">Rejected</option>
                 </select>
                 <Input value={form.data.note} placeholder="Review note" aria-label="Review note" onChange={(event) => form.setData('note', event.target.value)} />
             </div>
-            {form.errors.note && <span className="text-xs text-rose-600">{form.errors.note}</span>}
-            {form.errors.confirm && <span className="text-xs text-rose-600">{form.errors.confirm}</span>}
-            <label className="flex items-center gap-2 text-sm text-slate-600">
+            {form.errors.note && <span className="text-xs text-[#dc2626]">{form.errors.note}</span>}
+            {form.errors.confirm && <span className="text-xs text-[#dc2626]">{form.errors.confirm}</span>}
+            <label className="flex items-center gap-2 text-sm text-[#64748b]">
                 <input type="checkbox" checked={form.data.confirm} onChange={(event) => form.setData('confirm', event.target.checked)} />
                 Confirm this review with {word}
             </label>

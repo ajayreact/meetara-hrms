@@ -277,6 +277,62 @@ function isStandaloneIdCards(url: string): boolean {
     return path === '/id-cards/standalone' || /^\/id-cards\/standalone\/\d+(?:\/.*)?$/.test(path);
 }
 
+export interface NavCrumb {
+    label: string;
+    href?: string;
+}
+
+export function navigationCrumbs(items: SidebarItem[], url: string, pageTitle?: string): NavCrumb[] {
+    const path = pathOf(url);
+
+    if (path === '/dashboard') {
+        return [{ label: 'Dashboard' }];
+    }
+
+    const crumbs: NavCrumb[] = [{ label: 'Dashboard', href: '/dashboard' }];
+
+    for (const item of findTrail(items, url)) {
+        if (item.href === '/dashboard') {
+            continue;
+        }
+
+        crumbs.push({ label: item.label, href: item.href });
+    }
+
+    const title = pageTitle?.trim();
+    const last = crumbs[crumbs.length - 1];
+
+    if (title && last && title !== last.label) {
+        crumbs.push({ label: title });
+    }
+
+    const current = crumbs[crumbs.length - 1];
+
+    if (current) {
+        delete current.href;
+    }
+
+    return crumbs;
+}
+
+function findTrail(items: SidebarItem[], url: string): SidebarItem[] {
+    for (const item of items) {
+        if (item.children?.length) {
+            const nested = findTrail(item.children, url);
+
+            if (nested.length > 0) {
+                return [item, ...nested];
+            }
+        }
+
+        if (item.href && itemActive(item, url)) {
+            return [item];
+        }
+    }
+
+    return [];
+}
+
 export function isNavActive(href: string, url: string): boolean {
     const [path, query = ''] = url.split('?');
     const [hrefPath, hrefQuery = ''] = href.split('?');

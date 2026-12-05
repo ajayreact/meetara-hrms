@@ -4,6 +4,7 @@ import { SectionCard } from '@/components/hrms/section-card';
 import { Button } from '@/components/ui/button';
 import type { HrmsPageProps } from '@/types/hrms';
 import { router, useForm } from '@inertiajs/react';
+import { Map } from 'lucide-react';
 import { useState } from 'react';
 
 interface MapOffice {
@@ -56,6 +57,8 @@ interface RouteMapData {
     points: MapPoint[];
 }
 
+const fieldClass = 'mt-1 block h-10 w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-3 text-sm text-[#0f172a]';
+
 export default function RouteMapPage({ workspace, map, mapTiles, notice }: HrmsPageProps & { map: RouteMapData; mapTiles?: MapTiles; notice?: string | null }) {
     const [view, setView] = useState<'map' | 'list'>('map');
     const [selected, setSelected] = useState<string | null>(null);
@@ -78,36 +81,39 @@ export default function RouteMapPage({ workspace, map, mapTiles, notice }: HrmsP
 
     return (
         <HrmsLayout workspace={workspace} title="Route Map">
+            <div className="flex min-w-0 flex-col gap-4">
             <PageIntro title="Route Map" subtitle="Saved office coordinates and attendance locations that were explicitly shared. This page does not draw a travel route or track a device in the background." />
-            {notice && <p className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{notice}</p>}
-            <div className="mb-4 flex flex-wrap gap-2">
+            {notice && <p className="rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-3 py-2 text-sm text-[#166534]">{notice}</p>}
+            <div className="flex flex-wrap gap-2">
                 <Button type="button" variant={view === 'map' ? 'default' : 'outline'} onClick={() => setView('map')}>Map</Button>
                 <Button type="button" variant={view === 'list' ? 'default' : 'outline'} onClick={() => setView('list')}>List</Button>
             </div>
-            <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)] xl:items-start">
-                <div className="contents xl:grid xl:gap-4">
+            <div className="flex min-w-0 flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)] xl:items-start">
+                <div className="contents xl:grid xl:min-w-0 xl:gap-4">
                 <SectionCard className="order-1 xl:order-none" title="Offices">
                     {mappedOffices.length === 0 ? (
-                        <p className="text-sm text-slate-600">No active office has saved coordinates. Offices without coordinates remain usable elsewhere and are listed as unavailable here.</p>
+                        <Empty copy="No active office has saved coordinates. Offices without coordinates remain usable elsewhere and are listed as unavailable here." />
                     ) : view === 'map' ? (
-                        <LocationMap markers={markers.filter((marker) => marker.tone === 'office')} selectedId={selected ?? undefined} tiles={mapTiles} onSelect={setSelected} />
+                        <div className="min-w-0">
+                            <LocationMap markers={markers.filter((marker) => marker.tone === 'office')} selectedId={selected ?? undefined} tiles={mapTiles} onSelect={setSelected} />
+                        </div>
                     ) : (
                         <OfficeList offices={map.offices} onSelect={setSelected} />
                     )}
                     {view === 'map' && mappedOffices.length > 0 && <div className="mt-4"><OfficeList offices={map.offices} onSelect={setSelected} /></div>}
                 </SectionCard>
                 {map.canViewPreciseLocations && (
-                    <SectionCard className="order-3 xl:order-none" title="Attendance locations">
-                        <form className="mb-3 flex flex-wrap items-end gap-2" onSubmit={applyFilters}>
-                            <label className="text-sm text-slate-600">From
-                                <input className="mt-1 block h-10 rounded-md border border-input bg-background px-3" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+                    <SectionCard className="order-3 min-w-0 xl:order-none" title="Attendance locations">
+                        <form className="mb-3 grid grid-cols-1 items-end gap-2 sm:flex sm:flex-wrap" onSubmit={applyFilters}>
+                            <label className="min-w-0 text-sm text-[#334155]">From
+                                <input className={fieldClass} type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
                             </label>
-                            <label className="text-sm text-slate-600">To
-                                <input className="mt-1 block h-10 rounded-md border border-input bg-background px-3" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+                            <label className="min-w-0 text-sm text-[#334155]">To
+                                <input className={fieldClass} type="date" value={to} onChange={(event) => setTo(event.target.value)} />
                             </label>
                             {map.employees.length > 0 && (
-                                <label className="text-sm text-slate-600">Employee
-                                    <select className="mt-1 block h-10 rounded-md border border-input bg-background px-3" value={employee} onChange={(event) => setEmployee(event.target.value)}>
+                                <label className="min-w-0 text-sm text-[#334155]">Employee
+                                    <select className={fieldClass} value={employee} onChange={(event) => setEmployee(event.target.value)}>
                                         <option value="">Everyone in scope</option>
                                         {map.employees.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
                                     </select>
@@ -115,19 +121,25 @@ export default function RouteMapPage({ workspace, map, mapTiles, notice }: HrmsP
                             )}
                             <Button type="submit" variant="outline">Apply</Button>
                         </form>
-                        {!map.ready && <p className="mb-3 text-sm text-amber-800">GPS storage is not ready on this database. Attendance locations are not saved.</p>}
-                        {recordedPoints.length > 0 && view === 'map' && <LocationMap markers={markers.filter((marker) => marker.tone !== 'office')} tiles={mapTiles} />}
+                        {!map.ready && <p className="mb-3 rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-sm text-[#92400e]">GPS storage is not ready on this database. Attendance locations are not saved.</p>}
+                        {recordedPoints.length > 0 && view === 'map' && (
+                            <div className="min-w-0">
+                                <LocationMap markers={markers.filter((marker) => marker.tone !== 'office')} tiles={mapTiles} />
+                            </div>
+                        )}
                         {map.points.length === 0 ? (
-                            <p className="mt-3 text-sm text-slate-600">No attendance location records are in this range.</p>
+                            <div className="mt-3">
+                                <Empty copy="No attendance location records are in this range." />
+                            </div>
                         ) : (
-                            <ul className="mt-3 divide-y divide-slate-100">
+                            <ul className="mt-3 grid gap-2">
                                 {map.points.map((point) => (
-                                    <li key={point.id} className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
-                                        <span>
-                                            <span className="font-medium">{point.employee}</span>
-                                            <span className="block text-slate-600">{point.event} · {point.status}{point.accuracyMeters !== null ? ` · ${point.accuracyMeters} m` : ''}</span>
+                                    <li key={point.id} className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-lg border border-[#e2e8f0] px-3 py-3 text-sm">
+                                        <span className="min-w-0">
+                                            <span className="font-medium text-[#0f172a]">{point.employee}</span>
+                                            <span className="block text-[#64748b]">{point.event} · {point.status}{point.accuracyMeters !== null ? ` · ${point.accuracyMeters} m` : ''}</span>
                                         </span>
-                                        <span className="text-xs text-slate-500">{point.at}</span>
+                                        <span className="text-xs text-[#64748b]">{point.at}</span>
                                     </li>
                                 ))}
                             </ul>
@@ -135,35 +147,35 @@ export default function RouteMapPage({ workspace, map, mapTiles, notice }: HrmsP
                     </SectionCard>
                 )}
                 </div>
-                <div className="contents xl:grid xl:content-start xl:gap-4">
+                <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
                 <SectionCard className="order-2 xl:order-none" title="Selected office">
                     {selectedOffice ? (
                         <dl className="grid gap-2 text-sm">
-                            <div><dt className="text-slate-500">Name</dt><dd className="font-medium">{selectedOffice.mapLabel}</dd></div>
-                            <div><dt className="text-slate-500">Address</dt><dd className="font-medium">{selectedOffice.address || 'Not recorded'}</dd></div>
-                            <div><dt className="text-slate-500">Status</dt><dd className="font-medium">{selectedOffice.status}</dd></div>
+                            <Fact label="Name" value={selectedOffice.mapLabel} />
+                            <Fact label="Address" value={selectedOffice.address || 'Not recorded'} />
+                            <Fact label="Status" value={selectedOffice.status} />
                         </dl>
                     ) : (
-                        <p className="text-sm text-slate-600">Choose an office marker or name to see its address and status.</p>
+                        <p className="text-sm text-[#64748b]">Choose an office marker or name to see its address and status.</p>
                     )}
                 </SectionCard>
                 {map.canViewPreciseLocations && (
                     <SectionCard className="order-4 xl:order-none" title="Location notice">
-                        <p className="text-sm leading-6 text-slate-700">{map.notice}</p>
-                        <p className="mt-3 text-xs text-slate-500">Notice version {map.noticeVersion}. Retention: {map.retention}.</p>
+                        <p className="text-sm leading-6 text-[#334155]">{map.notice}</p>
+                        <p className="mt-3 text-xs text-[#64748b]">Notice version {map.noticeVersion}. Retention: {map.retention}.</p>
                         {map.canAcknowledge && (
                             <Button type="button" className="mt-4" disabled={acknowledge.processing} onClick={() => acknowledge.post(route('hrms.route-map.acknowledge'))}>
                                 Acknowledge notice
                             </Button>
                         )}
-                        {map.acknowledged && <p className="mt-3 text-sm text-emerald-800">You have acknowledged the current notice.</p>}
-                        {!map.captureEnabled && <p className="mt-3 text-sm text-slate-600">GPS capture is off. Clock-in and clock-out do not request a browser location for this map.</p>}
+                        {map.acknowledged && <p className="mt-3 text-sm text-[#166534]">You have acknowledged the current notice.</p>}
+                        {!map.captureEnabled && <p className="mt-3 text-sm text-[#64748b]">GPS capture is off. Clock-in and clock-out do not request a browser location for this map.</p>}
                         {map.acknowledgements.length > 0 && (
-                            <ul className="mt-4 divide-y divide-slate-100">
+                            <ul className="mt-4 grid gap-2">
                                 {map.acknowledgements.map((item) => (
-                                    <li key={`${item.employee}-${item.at}`} className="py-2 text-sm">
-                                        <span className="font-medium">{item.employee}</span>
-                                        <span className="block text-xs text-slate-500">Version {item.version} · {item.at}</span>
+                                    <li key={`${item.employee}-${item.at}`} className="rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm">
+                                        <span className="font-medium text-[#0f172a]">{item.employee}</span>
+                                        <span className="block text-xs text-[#64748b]">Version {item.version} · {item.at}</span>
                                     </li>
                                 ))}
                             </ul>
@@ -172,20 +184,39 @@ export default function RouteMapPage({ workspace, map, mapTiles, notice }: HrmsP
                 )}
                 </div>
             </div>
+            </div>
         </HrmsLayout>
+    );
+}
+
+function Empty({ copy }: { copy: string }) {
+    return (
+        <div className="rounded-xl border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-4 py-8 text-center">
+            <Map className="mx-auto size-8 text-[#94a3b8]" aria-hidden="true" />
+            <p className="mt-3 text-sm text-[#64748b]">{copy}</p>
+        </div>
+    );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
+            <dt className="text-xs text-[#64748b]">{label}</dt>
+            <dd className="mt-0.5 break-words font-medium text-[#0f172a]">{value}</dd>
+        </div>
     );
 }
 
 function OfficeList({ offices, onSelect }: { offices: MapOffice[]; onSelect: (id: string) => void }) {
     return (
-        <ul className="divide-y divide-slate-100">
+        <ul className="grid gap-2">
             {offices.map((office) => (
-                <li key={office.id} className="flex items-start justify-between gap-3 py-3 text-sm">
+                <li key={office.id} className="flex min-w-0 items-start justify-between gap-3 rounded-lg border border-[#e2e8f0] px-3 py-3 text-sm">
                     <button type="button" className="min-w-0 text-left" onClick={() => onSelect(`office-${office.id}`)}>
-                        <span className="font-medium">{office.mapLabel}</span>
-                        <span className="block text-slate-500">{office.address || 'Address not recorded'}</span>
+                        <span className="font-medium text-[#0f172a]">{office.mapLabel}</span>
+                        <span className="block text-[#64748b]">{office.address || 'Address not recorded'}</span>
                     </button>
-                    <span className="text-xs text-slate-500">{office.onMap ? office.status : `${office.status} · Not on map`}</span>
+                    <span className="shrink-0 text-xs text-[#64748b]">{office.onMap ? office.status : `${office.status} · Not on map`}</span>
                 </li>
             ))}
         </ul>

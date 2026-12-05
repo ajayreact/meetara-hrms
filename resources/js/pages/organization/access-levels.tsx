@@ -21,11 +21,12 @@ interface AccessLevelsPageProps extends HrmsPageProps {
 export default function AccessLevelsPage({ workspace, levels, notice }: AccessLevelsPageProps) {
     return (
         <HrmsLayout workspace={workspace} title="Access levels">
+            <div className="flex min-w-0 flex-col gap-4">
             <PageIntro
                 title="Access levels"
                 subtitle="Employee, Team Lead, Company Manager, and HR & Assistant Operations are available for this company. Head of Operations stays protected and is not removed."
             />
-            {notice && <p className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
+            {notice && <p className="rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-3 py-2 text-sm text-[#166534]">{notice}</p>}
             <SectionCard title="Roles for this company">
                 <DataTable>
                     <thead>
@@ -44,19 +45,20 @@ export default function AccessLevelsPage({ workspace, levels, notice }: AccessLe
                                 <td className={bodyCell}>
                                     <StatusBadge value={level.protected ? 'Protected' : (level.available ? 'Active' : 'Inactive')} />
                                 </td>
-                                <td className={bodyCell}>
+                                <td className="border-t border-[#f1f5f9] px-3 py-3 align-middle text-[#0f172a]">
                                     {level.value === 'Accounts' && !level.available && (
                                         <Button type="button" variant="outline" onClick={() => router.post('/company/access-levels/accounts')}>Enable Accounts access</Button>
                                     )}
-                                    {level.protected && <span className="text-sm text-slate-500">Cannot be removed</span>}
-                                    {level.value !== 'Accounts' && !level.protected && <span className="text-sm text-slate-500">Available when creating a login</span>}
-                                    {level.value === 'Accounts' && level.available && <span className="text-sm text-slate-500">Existing assignments only</span>}
+                                    {level.protected && <span className="text-sm text-[#64748b]">Cannot be removed</span>}
+                                    {level.value !== 'Accounts' && !level.protected && <span className="text-sm text-[#64748b]">Available when creating a login</span>}
+                                    {level.value === 'Accounts' && level.available && <span className="text-sm text-[#64748b]">Existing assignments only</span>}
                                 </td>
                             </tr>
                         ))}
                     </tbody>
                 </DataTable>
             </SectionCard>
+            </div>
         </HrmsLayout>
     );
 }

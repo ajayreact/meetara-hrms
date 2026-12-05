@@ -49,9 +49,10 @@ export default function EmployeeDashboard({ workspace, timing, history, leaveBoa
 
     return (
         <HrmsLayout workspace={workspace} title="Dashboard">
-            {notice && <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{notice}</p>}
+            <div className="flex flex-col gap-4">
+            {notice && <p className="rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-3 py-2 text-sm text-[#166534]">{notice}</p>}
             <PageIntro title={greetingName(workspace.userName)} subtitle={`${company} · ${workspace.designation} · ${workspace.officeName ?? 'No office assigned'}`} />
-            <div className={`mb-4 grid items-stretch gap-4 ${timing ? 'xl:grid-cols-12' : ''}`}>
+            <div className={`grid grid-cols-1 items-stretch gap-4 ${timing ? 'xl:grid-cols-12' : ''}`}>
                 {timing && (
                     <div className="xl:col-span-5">
                         <TimingCard className="h-full" timing={timing} />
@@ -71,15 +72,14 @@ export default function EmployeeDashboard({ workspace, timing, history, leaveBoa
                 </div>
             </div>
             {ess && (
-                <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <MetricCard tone="blue" icon={CalendarDays} label="Expected Hours" value={summary ? formatDuration(summary.expectedMinutes) : '—'} />
                     <MetricCard tone="green" icon={CircleCheck} label="Actual Hours" value={summary ? formatDuration(summary.actualMinutes) : '—'} />
                     <MetricCard tone="orange" icon={Hourglass} label="Remaining" value={summary ? formatDuration(summary.remainingMinutes) : '—'} />
                     <MetricCard tone="red" icon={AlarmClock} label="Total Early Out" value={summary ? formatDuration(summary.earlyMinutes) : '—'} />
                 </div>
             )}
-            <div className="mt-4">
-                <TimeLogChart
+            <TimeLogChart
                     days={days}
                     monthLabel={history?.label ?? 'This month'}
                     toolbar={(
@@ -93,8 +93,7 @@ export default function EmployeeDashboard({ workspace, timing, history, leaveBoa
                         </label>
                     )}
                 />
-            </div>
-            <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
                 <SectionCard title="My Attendance" extra={<Link href={route('hrms.my-attendance')} className="text-sm font-medium text-blue-700">Request correction</Link>}>
                     {summary ? (
                         <dl className="divide-y divide-slate-100 text-sm">
@@ -157,6 +156,7 @@ export default function EmployeeDashboard({ workspace, timing, history, leaveBoa
             </div>
             {leadReminders && <LeadReminderBoard reminders={leadReminders} />}
             <WorkplacePanels workplace={workplace} />
+            </div>
         </HrmsLayout>
     );
 }
@@ -165,7 +165,7 @@ function EmployeeWelcome({ ess, className = 'mb-4' }: { ess: Ess; className?: st
     const welcome = ess.welcome;
 
     return (
-        <section className={`grid gap-4 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-sky-50/50 p-4 shadow-sm sm:p-5 ${className}`.trim()}>
+        <section className={`grid gap-4 rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-sm sm:p-5 ${className}`.trim()}>
             <div>
                 <p className="text-sm text-slate-500">Welcome</p>
                 <h2 className="mt-1 text-xl font-semibold text-slate-950">{welcome.name || 'Employee'}</h2>
@@ -188,7 +188,7 @@ function EmployeeWelcome({ ess, className = 'mb-4' }: { ess: Ess; className?: st
             )}
             <div className="flex flex-wrap gap-2">
                 {ess.actions.map((action) => (
-                    <Link key={action.label} href={action.href} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-blue-200 hover:text-blue-700">{action.label}</Link>
+                    <Link key={action.label} href={action.href} className="rounded-lg border border-[#e2e8f0] bg-white px-3 py-2 text-sm font-medium text-[#0f172a] hover:border-[#bfdbfe] hover:text-[#1d4ed8]">{action.label}</Link>
                 ))}
             </div>
         </section>
@@ -206,7 +206,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 function Summary({ label, value, detail }: { label: string; value: string; detail: string }) {
     return (
-        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
             <p className="text-xs text-slate-500">{label}</p>
             <p className="mt-1 text-lg font-semibold text-slate-950">{value}</p>
             <p className="mt-1 text-xs text-slate-500">{detail}</p>

@@ -54,8 +54,9 @@ export default function TeamLeadDashboard({ workspace, timing, attendanceRoster,
 
     return (
         <HrmsLayout workspace={workspace} title={workspace.roleLabel}>
+            <div className="flex flex-col gap-4">
             <PageIntro title={greetingName(workspace.userName)} subtitle={`${workspace.companyName ?? 'Company'} · your retained leads and the people who report to you.`} />
-            <div className={`mb-4 grid items-stretch gap-4 ${timing ? 'xl:grid-cols-12' : ''}`}>
+            <div className={`grid grid-cols-1 items-stretch gap-4 ${timing ? 'xl:grid-cols-12' : ''}`}>
                 {timing && (
                     <div className="xl:col-span-5">
                         <TimingCard className="h-full" timing={timing} />
@@ -71,7 +72,7 @@ export default function TeamLeadDashboard({ workspace, timing, attendanceRoster,
                 </div>
             </div>
 
-            <div className="mb-4 grid items-stretch gap-4 xl:grid-cols-12">
+            <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-12">
                 <SectionCard className="flex h-full flex-col xl:col-span-7" title="My Leads" extra={<Link href="/my-leads?section=retained" className="text-sm font-medium text-blue-700">Open all</Link>}>
                     {board.myPipeline.some((row) => row.count > 0) && (
                         <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -144,7 +145,7 @@ export default function TeamLeadDashboard({ workspace, timing, attendanceRoster,
                 </SectionCard>
             </div>
 
-            <div className="mb-4 grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 md:grid-cols-2">
                 <MetricCard tone="blue" icon={Users} label="Team members" value={String(attendanceRoster?.counts.showing ?? 0)} />
                 <MetricCard tone="green" icon={CalendarCheck} label="Clocked in today" value={String(attendanceRoster?.counts.present ?? 0)} />
             </div>
@@ -183,6 +184,7 @@ export default function TeamLeadDashboard({ workspace, timing, attendanceRoster,
             </div>
             {leadReminders && <LeadReminderBoard reminders={leadReminders} />}
             <WorkplacePanels workplace={workplace} />
+            </div>
             <LeadFollowUpDialog
                 open={editing !== null}
                 lead={editing}

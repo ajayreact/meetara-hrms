@@ -1,7 +1,7 @@
 import { OfferApprovals, type OfferApprovalState } from '@/components/hrms/offer-approvals';
 import { TimingCard, type TimingState } from '@/components/hrms/timing-card';
 import { WorkplacePanels, type WorkplacePayload } from '@/components/hrms/workplace-panels';
-import { HrmsLayout } from '@/components/hrms/hrms-layout';
+import { greetingName, HrmsLayout, PageIntro } from '@/components/hrms/hrms-layout';
 import { MetricCard } from '@/components/hrms/metric-card';
 import { SectionCard, StatusBadge } from '@/components/hrms/section-card';
 import { Button } from '@/components/ui/button';
@@ -24,20 +24,29 @@ interface PayrollBoard {
     outstanding: number;
 }
 
-const roles: Array<{ title: string; detail: string; tone: string }> = [
-    { title: 'Head of Operations', detail: 'Can manage offices, shifts, and roles. Prepares calculated payroll, approves it, and records payments.', tone: 'border-blue-100 bg-blue-50/80' },
-    { title: 'HR & Assistant Operations', detail: 'Can maintain employees, attendance, leave, and salary imports.', tone: 'border-emerald-100 bg-emerald-50/80' },
-    { title: 'Company Manager', detail: 'Can be assigned as the reporting manager for employees.', tone: 'border-amber-100 bg-amber-50/80' },
-    { title: 'Team Lead', detail: 'Sees the assigned team.', tone: 'border-sky-100 bg-sky-50/80' },
+const roles: Array<{ title: string; detail: string }> = [
+    { title: 'Head of Operations', detail: 'Can manage offices, shifts, and roles. Prepares calculated payroll, approves it, and records payments.' },
+    { title: 'HR & Assistant Operations', detail: 'Can maintain employees, attendance, leave, and salary imports.' },
+    { title: 'Company Manager', detail: 'Can be assigned as the reporting manager for employees.' },
+    { title: 'Team Lead', detail: 'Sees the assigned team.' },
 ];
 
-const shortcuts: Array<{ href: string; label: string; icon: LucideIcon; tone: string }> = [
-    { href: '/employees', label: 'Employees', icon: Users, tone: 'bg-blue-600 text-white shadow-blue-600/25' },
-    { href: '/offices', label: 'Offices', icon: Building2, tone: 'bg-emerald-600 text-white shadow-emerald-600/25' },
-    { href: '/payroll/runs', label: 'Payroll runs', icon: Receipt, tone: 'bg-slate-800 text-white shadow-slate-800/25' },
-    { href: '/holidays', label: 'Holidays', icon: CalendarDays, tone: 'bg-amber-500 text-white shadow-amber-500/25' },
-    { href: '/leave', label: 'Leave', icon: CalendarRange, tone: 'bg-sky-600 text-white shadow-sky-600/25' },
+const shortcuts: Array<{ href: string; label: string; icon: LucideIcon }> = [
+    { href: '/employees', label: 'Employees', icon: Users },
+    { href: '/offices', label: 'Offices', icon: Building2 },
+    { href: '/payroll/runs', label: 'Payroll runs', icon: Receipt },
+    { href: '/holidays', label: 'Holidays', icon: CalendarDays },
+    { href: '/leave', label: 'Leave', icon: CalendarRange },
 ];
+
+function PayrollCount({ label, value, badge }: { label: string; value: number; badge: string }) {
+    return (
+        <li className="flex items-center justify-between gap-3 rounded-lg border border-[#e2e8f0] px-3 py-2">
+            <span className="flex items-center gap-2 text-[#475569]"><StatusBadge value={badge} />{label}</span>
+            <span className="font-semibold text-[#0f172a]">{value}</span>
+        </li>
+    );
+}
 
 function dateZone(zones: string[], officeName: string | null, role: string): string {
     const recorded = zones.filter((zone) => zone.includes('/'));
@@ -62,8 +71,6 @@ export default function CompanyAdminDashboard({ workspace, timing, companyStats,
     const activeOffices = offices.filter((office) => office.status === 'Active').length;
     const zones = [...new Set(offices.map((office) => office.timezone))];
     const now = new Date();
-    const hello = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
-    const first = workspace.userName.trim().split(/\s+/)[0] || workspace.userName;
     const today = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const todayStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const company = workspace.companyName ?? 'your company';
@@ -78,25 +85,17 @@ export default function CompanyAdminDashboard({ workspace, timing, companyStats,
 
     return (
         <HrmsLayout workspace={workspace} title="Dashboard">
-            <section className="relative mb-4 overflow-hidden rounded-2xl border border-blue-200/70 bg-[linear-gradient(135deg,#1d4ed8_0%,#2563eb_42%,#0ea5e9_100%)] px-5 py-5 text-white shadow-[0_18px_40px_-24px_rgba(37,99,235,0.8)]">
-                <div className="pointer-events-none absolute -top-12 right-10 size-44 rounded-full bg-sky-300/30 blur-2xl" aria-hidden="true" />
-                <div className="pointer-events-none absolute right-0 -bottom-10 size-36 rounded-full bg-white/15 blur-2xl" aria-hidden="true" />
-                <div className="relative flex flex-wrap items-center justify-between gap-4">
-                    <div className="min-w-0">
-                        <p className="text-sm text-blue-100">{hello},</p>
-                        <h1 className="text-3xl font-semibold tracking-tight text-white">{first}</h1>
-                        <p className="mt-1 text-sm text-blue-50/95">Here&apos;s what&apos;s happening at {company} today.</p>
+            <div className="flex flex-col gap-4">
+            <PageIntro title={greetingName(workspace.userName)} subtitle={`Here's what's happening at ${company} today.`} actions={(
+                <div className="rounded-lg border border-[#e2e8f0] bg-white px-3 py-2 shadow-sm">
+                    <div className="flex items-center gap-2 text-sm font-medium text-[#0f172a]">
+                        <CalendarDays className="size-4 text-[#2563eb]" aria-hidden="true" />
+                        <time dateTime={todayStamp}>{today}</time>
                     </div>
-                    <div className="rounded-xl border border-white/25 bg-white/15 px-4 py-2.5 backdrop-blur-sm">
-                        <div className="flex items-center gap-2 text-sm font-medium text-white">
-                            <CalendarDays className="size-4 text-sky-100" aria-hidden="true" />
-                            <time dateTime={todayStamp}>{today}</time>
-                        </div>
-                        <p className="mt-0.5 pl-6 text-xs text-blue-100">{dateZone(zones, workspace.officeName, workspace.roleLabel)}</p>
-                    </div>
+                    <p className="mt-0.5 pl-6 text-xs text-[#64748b]">{dateZone(zones, workspace.officeName, workspace.roleLabel)}</p>
                 </div>
-            </section>
-            <div className={`mb-4 grid items-stretch gap-4 ${timing ? 'xl:grid-cols-12' : ''}`}>
+            )} />
+            <div className={`grid grid-cols-1 items-stretch gap-4 ${timing ? 'xl:grid-cols-12' : ''}`}>
                 {timing && (
                     <div className="xl:col-span-5">
                         <TimingCard className="h-full" timing={timing} />
@@ -110,9 +109,9 @@ export default function CompanyAdminDashboard({ workspace, timing, companyStats,
                         ) : (
                             <ul className="flex flex-1 flex-col gap-3">
                                 {offices.map((office) => (
-                                    <li key={office.id} className="grid items-center gap-3 rounded-xl border border-blue-100 bg-gradient-to-r from-blue-50/90 to-sky-50/60 p-3 sm:grid-cols-[3.5rem_minmax(0,1fr)]">
-                                        <span className="flex size-14 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-600/30" aria-hidden="true">
-                                            <Building2 className="size-6" />
+                                    <li key={office.id} className="grid items-center gap-3 rounded-lg border border-[#e2e8f0] bg-white p-3 sm:grid-cols-[3.5rem_minmax(0,1fr)]">
+                                        <span className="flex size-12 items-center justify-center rounded-lg bg-[#eff6ff] text-[#2563eb]" aria-hidden="true">
+                                            <Building2 className="size-5" />
                                         </span>
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -138,8 +137,8 @@ export default function CompanyAdminDashboard({ workspace, timing, companyStats,
                     </SectionCard>
                 </div>
             </div>
-            <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics}</div>
-            <div className="grid items-stretch gap-4 xl:grid-cols-12">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics}</div>
+            <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-12">
                 <SectionCard className="flex h-full flex-col xl:col-span-5" title="Payroll status" extra={<Link className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline" href="/payroll">Open payroll</Link>}>
                     {runs === 0 ? (
                         <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center">
@@ -151,11 +150,11 @@ export default function CompanyAdminDashboard({ workspace, timing, companyStats,
                             <Button asChild className="mt-4"><Link href="/payroll/runs">Open payroll runs</Link></Button>
                         </div>
                     ) : (
-                        <ul className="grid gap-2 text-sm text-slate-700">
-                            <li className="flex justify-between rounded-xl bg-amber-50 px-3 py-2"><span>Awaiting review</span><span className="font-semibold text-amber-900">{payrollBoard?.review ?? 0}</span></li>
-                            <li className="flex justify-between rounded-xl bg-emerald-50 px-3 py-2"><span>Approved</span><span className="font-semibold text-emerald-800">{payrollBoard?.approved ?? 0}</span></li>
-                            <li className="flex justify-between rounded-xl bg-blue-50 px-3 py-2"><span>Processed</span><span className="font-semibold text-blue-800">{payrollBoard?.processed ?? 0}</span></li>
-                            <li className="flex justify-between rounded-xl bg-rose-50 px-3 py-2"><span>Outstanding payments</span><span className="font-semibold text-rose-800">{payrollBoard?.outstanding ?? 0}</span></li>
+                        <ul className="grid gap-2 text-sm">
+                            <PayrollCount label="Awaiting review" value={payrollBoard?.review ?? 0} badge="Pending" />
+                            <PayrollCount label="Approved" value={payrollBoard?.approved ?? 0} badge="Approved" />
+                            <PayrollCount label="Processed" value={payrollBoard?.processed ?? 0} badge="Processed" />
+                            <PayrollCount label="Outstanding payments" value={payrollBoard?.outstanding ?? 0} badge="Pending" />
                         </ul>
                     )}
                 </SectionCard>
@@ -163,8 +162,8 @@ export default function CompanyAdminDashboard({ workspace, timing, companyStats,
                     <ul className="grid flex-1 content-start gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {shortcuts.map((item) => (
                             <li key={item.href}>
-                                <Link href={item.href} className="flex h-full items-center gap-2.5 rounded-xl border border-slate-100 bg-slate-50/80 px-2.5 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:border-blue-100 hover:bg-white focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none">
-                                    <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm ${item.tone}`}>
+                                <Link href={item.href} className="flex h-full items-center gap-2.5 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-2.5 text-sm font-medium text-[#0f172a] hover:bg-[#f8fafc] focus-visible:ring-2 focus-visible:ring-[#2563eb] focus-visible:outline-none">
+                                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#eff6ff] text-[#2563eb]">
                                         <item.icon className="size-4" aria-hidden="true" />
                                     </span>
                                     {item.label}
@@ -174,19 +173,18 @@ export default function CompanyAdminDashboard({ workspace, timing, companyStats,
                     </ul>
                 </SectionCard>
             </div>
-            <div className="mt-4">
-                <SectionCard title="Roles and responsibilities">
-                    <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                        {roles.map((role) => (
-                            <li key={role.title} className={`rounded-xl border px-3 py-2.5 ${role.tone}`}>
-                                <p className="text-sm font-medium text-slate-950">{role.title}</p>
-                                <p className="mt-0.5 text-xs leading-5 text-slate-600">{role.detail}</p>
-                            </li>
-                        ))}
-                    </ul>
-                </SectionCard>
-            </div>
+            <SectionCard title="Roles and responsibilities">
+                <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                    {roles.map((role) => (
+                        <li key={role.title} className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5">
+                            <p className="text-sm font-medium text-[#0f172a]">{role.title}</p>
+                            <p className="mt-0.5 text-xs leading-5 text-[#64748b]">{role.detail}</p>
+                        </li>
+                    ))}
+                </ul>
+            </SectionCard>
             <WorkplacePanels workplace={workplace} />
+            </div>
         </HrmsLayout>
     );
 }

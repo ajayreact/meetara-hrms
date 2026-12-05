@@ -29,8 +29,9 @@ export default function HrDashboard({ workspace, timing, companyStats, attendanc
 
     return (
         <HrmsLayout workspace={workspace} title="HR & Assistant Operations">
+            <div className="flex flex-col gap-4">
             <PageIntro title={greetingName(workspace.userName)} subtitle={`${workspace.companyName ?? 'Company'} · headcount, attendance, and leave from company records.`} />
-            <div className={`mb-4 grid items-stretch gap-4 ${timing ? 'xl:grid-cols-12' : ''}`}>
+            <div className={`grid grid-cols-1 items-stretch gap-4 ${timing ? 'xl:grid-cols-12' : ''}`}>
                 {timing && (
                     <div className="xl:col-span-5">
                         <TimingCard className="h-full" timing={timing} />
@@ -49,23 +50,23 @@ export default function HrDashboard({ workspace, timing, companyStats, attendanc
                 </div>
             </div>
             {offerApprovals && (
-                <div className="mb-4 grid gap-3 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <MetricCard tone="blue" icon={Users} label="Headcount" value={String(companyStats?.headcount ?? 0)} />
                     <MetricCard tone="orange" icon={UserPlus} label="Invited" value={String(companyStats?.invited ?? 0)} />
                     <MetricCard tone="red" icon={CalendarCheck} label="Attendance exceptions" value={String(attendanceRoster?.counts.review ?? 0)} />
                 </div>
             )}
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
                 <SectionCard title="Leave requests" extra={<Link href="/leave" className="text-sm text-blue-600">Open leave</Link>}>
-                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <div className="overflow-x-auto rounded-lg border border-[#e2e8f0]">
                         <table className="w-full min-w-[640px] text-left text-sm">
-                            <thead className="bg-blue-50 text-xs text-slate-600">
+                            <thead className="bg-[#f8fafc] text-xs font-semibold tracking-wide text-[#64748b] uppercase">
                                 <tr>
-                                    <th className="px-3 py-3 font-medium">Request</th>
-                                    <th className="px-3 py-3 font-medium">Employee</th>
-                                    <th className="px-3 py-3 font-medium">Type</th>
-                                    <th className="px-3 py-3 font-medium">Dates</th>
-                                    <th className="px-3 py-3 font-medium">Status</th>
+                                    <th className="px-3 py-2.5 font-semibold">Request</th>
+                                    <th className="px-3 py-2.5 font-semibold">Employee</th>
+                                    <th className="px-3 py-2.5 font-semibold">Type</th>
+                                    <th className="px-3 py-2.5 font-semibold">Dates</th>
+                                    <th className="px-3 py-2.5 font-semibold">Status</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -100,6 +101,7 @@ export default function HrDashboard({ workspace, timing, companyStats, attendanc
                 </SectionCard>
             </div>
             <WorkplacePanels workplace={workplace} />
+            </div>
         </HrmsLayout>
     );
 }
