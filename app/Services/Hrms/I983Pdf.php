@@ -205,6 +205,16 @@ class I983Pdf
                 continue;
             }
 
+            if ($box['key'] === 'dso_name') {
+                if ($this->dsoNameLines($measure, $text, $box['w']) === null) {
+                    $errors[$box['key']] = $box['label'].' does not fit in its box on the official form. Shorten it.';
+                }
+
+                $measure->SetFont('Helvetica', '', 8);
+
+                continue;
+            }
+
             if ($box['key'] === 'site_address' && $mode === 'working' && preg_match('/^(.+),\s*([^,]+),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/', $text) !== 1) {
                 $errors['site_address'] = 'Enter the training site as street, city, state, and ZIP. This address can differ from the employer\'s registered address.';
 
@@ -370,6 +380,12 @@ class I983Pdf
             return;
         }
 
+        if ($box['key'] === 'dso_name') {
+            $this->drawDsoName($pdf, $box, $text);
+
+            return;
+        }
+
         $lines = $this->wrap($pdf, $text, $box['w']);
         $max = max(1, (int) floor($box['h'] / 10));
 
@@ -380,6 +396,62 @@ class I983Pdf
         }
 
         $this->drawLines($pdf, $lines, $box['x'], [$box['y']]);
+    }
+
+    /**
+     * The DSO name cell border is x=122.6. Text starts at x=36, so the box stops at x=121.
+     * A name that needs two lines keeps its second line on the official baseline.
+     * The first line is 10 points above that, still below the printed label.
+     * Helvetica drops from 8 points in half-point steps, down to 6 points,
+     * only when two lines at 8 points cannot hold every word.
+     *
+     * @param  array{key: string, label: string, page: int, x: float, y: float, w: float, h: float}  $box
+     */
+    private function drawDsoName(Fpdi $pdf, array $box, string $text): void
+    {
+        $fitted = $this->dsoNameLines($pdf, $text, $box['w']);
+
+        if ($fitted === null) {
+            $pdf->SetFont('Helvetica', '', 8);
+
+            throw ValidationException::withMessages([
+                'dso_name' => 'DSO name does not fit in its box on the official form. Shorten it.',
+            ]);
+        }
+
+        $pdf->SetFont('Helvetica', '', $fitted['size']);
+        $tops = count($fitted['lines']) === 1 ? [$box['y']] : [$box['y'] - 10, $box['y']];
+        $this->drawLines($pdf, $fitted['lines'], $box['x'], $tops);
+        $pdf->SetFont('Helvetica', '', 8);
+    }
+
+    /**
+     * @return array{size: float, lines: list<string>}|null
+     */
+    private function dsoNameLines(\FPDF $pdf, string $text, float $width): ?array
+    {
+        $measure = new \FPDF('P', 'pt', [612, 792]);
+        $size = 8.0;
+        $fitted = null;
+        $lines = null;
+
+        while ($size >= 5.99) {
+            $measure->SetFont('Helvetica', '', $size);
+            $wrapped = $this->wrap($measure, $text, $width);
+
+            if ($wrapped !== null && count($wrapped) >= 1 && count($wrapped) <= 2) {
+                $fitted = $size;
+                $lines = $wrapped;
+
+                break;
+            }
+
+            $size = round($size - 0.5, 1);
+        }
+
+        $pdf->SetFont('Helvetica', '', $fitted ?? 8);
+
+        return $fitted === null || $lines === null ? null : ['size' => $fitted, 'lines' => $lines];
     }
 
     /**
@@ -763,7 +835,7 @@ class I983Pdf
             $this->at(1, 'school_recommending', 'School recommending STEM OPT', 36, 162, 595.6),
             $this->at(1, 'school_degree', 'School where the STEM degree was earned', 172, 320, 595.6),
             $this->at(1, 'sevis_school_code', 'SEVIS school code', 330, 566, 595.6),
-            $this->at(1, 'dso_name', 'DSO name', 36, 162, 549.5),
+            $this->at(1, 'dso_name', 'DSO name', 36, 121, 549.5),
             $this->at(1, 'dso_email', 'DSO email', 127, 226, 549.5),
             $this->at(1, 'dso_phone', 'DSO phone', 234, 320, 549.5),
             $this->at(1, 'sevis_id', 'SEVIS ID', 330, 398, 549.5),

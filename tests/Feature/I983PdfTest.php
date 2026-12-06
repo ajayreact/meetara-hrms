@@ -628,6 +628,45 @@ class I983PdfTest extends TestCase
         $this->assertSame(2, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'hr_working')->count());
     }
 
+    public function test_a_long_dso_name_wraps_inside_its_cell(): void
+    {
+        $pdf = app(I983Pdf::class);
+        $base = $this->values();
+        $cases = [
+            'Avery Cole' => ['36.00 549.50 Td (Avery Cole)'],
+            'Gale Eureka Gibson Gay' => ['36.00 559.50 Td (Gale Eureka Gibson)', '36.00 549.50 Td (Gay)'],
+            'Christopher Alexander Montgomery-Wellington III' => ['36.00 559.50 Td (Christopher Alexander)', '36.00 549.50 Td (Montgomery-Wellington III)'],
+        ];
+
+        foreach ($cases as $name => $lines) {
+            $pdf->assertFits([...$base, 'dso_name' => $name], 'student');
+            $bytes = $pdf->render([...$base, 'dso_name' => $name]);
+
+            foreach ($lines as $line) {
+                $this->assertSame(1, substr_count($bytes, $line), $name);
+            }
+
+            $this->assertStringNotContainsString('36.00 539.50 Td', $bytes);
+            $this->assertStringContainsString('127.00 549.50 Td (dso@ex.edu)', $bytes);
+            $this->assertStringContainsString('234.00 549.50 Td (+1 \(248\) 555-0199)', $bytes);
+            $this->assertStringContainsString('330.00 549.50 Td (N0000000001)', $bytes);
+            $this->assertStringContainsString('36.00 595.60 Td (Example State University)', $bytes);
+        }
+
+        $short = $pdf->render([...$base, 'dso_name' => 'Avery Cole']);
+        $this->assertStringNotContainsString('36.00 559.50 Td', $short);
+        $this->assertDoesNotMatchRegularExpression('/\/F\d+ (?!8\.00)\d+\.\d+ Tf/', $short);
+
+        $long = $pdf->render([...$base, 'dso_name' => 'Christopher Alexander Montgomery-Wellington III']);
+        $nameAt = strpos($long, '36.00 559.50 Td (Christopher Alexander)');
+        $emailAt = strpos($long, '127.00 549.50 Td (dso@ex.edu)');
+        $this->assertNotFalse($nameAt);
+        $this->assertNotFalse($emailAt);
+        preg_match_all('/BT \/F1 ([0-9.]+) Tf ET/', substr($long, 0, $nameAt), $fonts);
+        $this->assertSame('7.00', (string) end($fonts[1]));
+        $this->assertStringContainsString('BT /F1 8.00 Tf ET', substr($long, $nameAt, $emailAt - $nameAt));
+    }
+
     private function owner(CompanyFixture $company): User
     {
         $user = User::factory()->create();
