@@ -27,6 +27,8 @@ const statuses = [
     { value: 'processed', label: 'Processed' },
 ];
 
+const field = 'h-10 w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-3 text-sm text-[#0f172a]';
+
 export default function PayrollRuns({ workspace, runs = [], filter = '', year = null, month = null, canPrepare = false, notice, error }: HrmsPageProps & { runs?: RunRow[]; filter?: string; year?: number | null; month?: number | null; canPrepare?: boolean; notice?: string | null; error?: string | null }) {
     const form = useForm({ year: new Date().getFullYear(), month: new Date().getMonth() + 1 });
     const [filterYear, setFilterYear] = useState(year ? String(year) : '');
@@ -35,6 +37,7 @@ export default function PayrollRuns({ workspace, runs = [], filter = '', year = 
 
     return (
         <HrmsLayout workspace={workspace} title={reviewing ? 'Payroll review' : 'Payroll runs'}>
+            <div className="min-w-0">
             <PageIntro
                 title={reviewing ? 'Payroll review' : 'Payroll runs'}
                 subtitle={reviewing
@@ -42,13 +45,13 @@ export default function PayrollRuns({ workspace, runs = [], filter = '', year = 
                     : 'Legacy payroll processing. These runs were calculated inside Veltrix HRMS. New monthly payroll is uploaded from Excel and is not calculated here.'}
             />
             <PayrollNav workspace={workspace} />
-            {(notice || error) && <p className={`mb-4 rounded-lg px-3 py-2 text-sm ${error ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>{error ?? notice}</p>}
+            {(notice || error) && <p className={`mb-4 rounded-lg border px-3 py-2 text-sm ${error ? 'border-[#fecaca] bg-[#fef2f2] text-[#991b1b]' : 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'}`}>{error ?? notice}</p>}
             <div className={`grid gap-4 ${canPrepare ? 'xl:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]' : ''}`}>
             {canPrepare && (
                 <SectionCard title="Create a payroll run">
                     <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); form.post('/payroll/runs'); }}>
-                        <label className="grid w-28 gap-1 text-sm"><Label htmlFor="year">Year</Label><Input id="year" type="number" value={form.data.year} onChange={(event) => form.setData('year', Number(event.target.value))} /></label>
-                        <label className="grid w-28 gap-1 text-sm"><Label htmlFor="month">Month</Label><Input id="month" type="number" min={1} max={12} value={form.data.month} onChange={(event) => form.setData('month', Number(event.target.value))} /></label>
+                        <label className="grid w-full min-w-0 gap-1 text-sm text-[#0f172a] sm:w-28"><Label htmlFor="year">Year</Label><Input id="year" className={field} type="number" value={form.data.year} onChange={(event) => form.setData('year', Number(event.target.value))} /></label>
+                        <label className="grid w-full min-w-0 gap-1 text-sm text-[#0f172a] sm:w-28"><Label htmlFor="month">Month</Label><Input id="month" className={field} type="number" min={1} max={12} value={form.data.month} onChange={(event) => form.setData('month', Number(event.target.value))} /></label>
                         <Button type="submit" disabled={form.processing}>{form.processing ? 'Working…' : 'Create payroll run'}</Button>
                     </form>
                 </SectionCard>
@@ -62,27 +65,27 @@ export default function PayrollRuns({ workspace, runs = [], filter = '', year = 
                             month: filterMonth || undefined,
                         }, { preserveState: true });
                     }}>
-                        <label className="grid w-28 gap-1 text-sm"><Label htmlFor="filter-year">Year</Label><Input id="filter-year" type="number" value={filterYear} onChange={(event) => setFilterYear(event.target.value)} /></label>
-                        <label className="grid w-28 gap-1 text-sm"><Label htmlFor="filter-month">Month</Label><Input id="filter-month" type="number" min={1} max={12} value={filterMonth} onChange={(event) => setFilterMonth(event.target.value)} /></label>
+                        <label className="grid w-full min-w-0 gap-1 text-sm text-[#0f172a] sm:w-28"><Label htmlFor="filter-year">Year</Label><Input id="filter-year" className={field} type="number" value={filterYear} onChange={(event) => setFilterYear(event.target.value)} /></label>
+                        <label className="grid w-full min-w-0 gap-1 text-sm text-[#0f172a] sm:w-28"><Label htmlFor="filter-month">Month</Label><Input id="filter-month" className={field} type="number" min={1} max={12} value={filterMonth} onChange={(event) => setFilterMonth(event.target.value)} /></label>
                         <Button type="submit" variant="outline">Filter</Button>
                     </form>
                     <div className="mb-4 flex flex-wrap gap-2">
                         {statuses.map((status) => (
-                            <Link key={status.value || 'all'} href={status.value ? `/payroll/runs?status=${status.value}` : '/payroll/runs'} className={`rounded-full px-3 py-1 text-xs ${filter === status.value ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}`}>{status.label}</Link>
+                            <Link key={status.value || 'all'} href={status.value ? `/payroll/runs?status=${status.value}` : '/payroll/runs'} className={`rounded-full px-3 py-1 text-xs font-medium ${filter === status.value ? 'bg-[#2563eb] text-white' : 'border border-[#e2e8f0] bg-white text-[#334155] hover:bg-[#f8fafc] hover:text-[#2563eb]'}`}>{status.label}</Link>
                         ))}
                     </div>
-                    {runs.length === 0 ? <p className="text-sm text-slate-500">{reviewing ? 'No payroll runs are awaiting review.' : 'No payroll runs yet. Creating a run happens only from the form.'}</p> : (
-                        <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    {runs.length === 0 ? <p className="rounded-lg border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-3 py-8 text-center text-sm text-[#64748b]">{reviewing ? 'No payroll runs are awaiting review.' : 'No payroll runs yet. Creating a run happens only from the form.'}</p> : (
+                        <div className="overflow-x-auto rounded-xl border border-[#e2e8f0]">
                             <table className="w-full min-w-[640px] text-left text-sm">
-                                <thead className="bg-blue-50 text-xs text-slate-600"><tr><th className="px-3 py-3">Period</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">Employees</th><th className="px-3 py-3">Gross</th><th className="px-3 py-3">Net</th></tr></thead>
+                                <thead className="bg-[#f8fafc] text-xs font-medium text-[#64748b]"><tr><th className="px-3 py-3">Period</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">Employees</th><th className="px-3 py-3">Gross</th><th className="px-3 py-3">Net</th></tr></thead>
                                 <tbody>
                                     {runs.map((run) => (
-                                        <tr key={run.id} className="border-t border-slate-100 hover:bg-blue-50/60">
-                                            <td className="px-3 py-3"><Link href={`/payroll/runs/${run.id}`} className="font-medium text-blue-700">{run.period}</Link></td>
+                                        <tr key={run.id} className="border-t border-[#e2e8f0] hover:bg-[#f8fafc]">
+                                            <td className="px-3 py-3"><Link href={`/payroll/runs/${run.id}`} className="font-medium text-[#2563eb] hover:underline">{run.period}</Link></td>
                                             <td className="px-3 py-3"><StatusBadge value={run.status} /></td>
-                                            <td className="px-3 py-3">{run.employees}</td>
-                                            <td className="px-3 py-3">{run.employees > 0 ? run.gross : 'Not calculated'}</td>
-                                            <td className="px-3 py-3">{run.status === 'Processed' ? run.net : run.employees > 0 ? 'Not finalized' : 'Not calculated'}</td>
+                                            <td className="px-3 py-3 text-[#0f172a]">{run.employees}</td>
+                                            <td className="px-3 py-3 text-[#0f172a]">{run.employees > 0 ? run.gross : 'Not calculated'}</td>
+                                            <td className="px-3 py-3 text-[#0f172a]">{run.status === 'Processed' ? run.net : run.employees > 0 ? 'Not finalized' : 'Not calculated'}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -90,6 +93,7 @@ export default function PayrollRuns({ workspace, runs = [], filter = '', year = 
                         </div>
                     )}
                 </SectionCard>
+            </div>
             </div>
         </HrmsLayout>
     );
