@@ -4,6 +4,7 @@ namespace App\Services\Hrms;
 
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +26,35 @@ class I983Documents
         private readonly I983Pdf $pdf,
         private readonly I983StudentCertifications $studentCertifications,
     ) {}
+
+    /** @var list<string> */
+    private array $regenerationFiles = [];
+
+    private int $regenerationTracking = 0;
+
+    public function trackRegenerationFiles(): void
+    {
+        $this->regenerationTracking++;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function trackedRegenerationFiles(): array
+    {
+        return $this->regenerationFiles;
+    }
+
+    public function stopTrackingRegenerationFiles(): void
+    {
+        if ($this->regenerationTracking > 0) {
+            $this->regenerationTracking--;
+        }
+
+        if ($this->regenerationTracking === 0) {
+            $this->regenerationFiles = [];
+        }
+    }
 
     /**
      * @return list<array{id: int, kind: string, version: int, sha256: string, createdAt: string, createdBy: string, bytes: int, sourceDocumentId: int|null}>
@@ -64,7 +94,7 @@ class I983Documents
 
         $student = $documents->first(fn (array $document): bool => $document['kind'] === self::STUDENT_SNAPSHOT);
         $working = $documents->last(fn (array $document): bool => $document['kind'] === self::HR_WORKING);
-        $final = $documents->first(fn (array $document): bool => $document['kind'] === self::FINAL_SIGNED);
+        $final = $documents->last(fn (array $document): bool => $document['kind'] === self::FINAL_SIGNED);
 
         return array_values(array_filter([$student, $working, $final]));
     }
@@ -140,7 +170,7 @@ class I983Documents
         ];
     }
 
-    public function sign(object $case, int $actorId, string $imagePath, string $name, string $title, string $organization): void
+    public function sign(object $case, int $actorId, string $imagePath, string $name, string $title, string $organization): ?string
     {
         $working = $this->latest($case, self::HR_WORKING);
 
@@ -172,6 +202,7 @@ class I983Documents
         $documentId = $this->persist($case, self::EMPLOYER_SIGNED, $bytes, $actorId, (int) $working->id, 'signature_applied');
         $copy = 'i983/'.$case->tenant_id.'/'.$case->id.'/signature-v'.$documentId.'.'.pathinfo($imagePath, PATHINFO_EXTENSION);
         Storage::disk('local')->put($copy, (string) file_get_contents($imagePath));
+        $this->rememberRegenerationFile($copy);
         $existing = DB::table('i983_certifications')->where('case_id', $case->id)->where('party', 'employer')->first();
         $certification = [
             'printed_name' => $name,
@@ -181,6 +212,7 @@ class I983Documents
             'acknowledged' => true,
             'updated_at' => now(),
         ];
+        $previousSignature = null;
 
         if ($existing === null) {
             DB::table('i983_certifications')->insert([
@@ -191,18 +223,42 @@ class I983Documents
                 'created_at' => now(),
             ]);
         } else {
-            if (is_string($existing->signature_path) && $existing->signature_path !== '') {
-                Storage::disk('local')->delete($existing->signature_path);
-            }
+            $previousSignature = is_string($existing->signature_path) && $existing->signature_path !== ''
+                ? $existing->signature_path
+                : null;
+
             DB::table('i983_certifications')->where('id', $existing->id)->update($certification);
+
+            if ($previousSignature !== null && $this->regenerationTracking === 0) {
+                $this->deleteUnreferencedFile($previousSignature);
+                $previousSignature = null;
+            }
         }
+
+        return $previousSignature;
     }
 
-    public function finalize(object $case, int $actorId): void
+    /**
+     * @return list<string> Stored paths of earlier final PDFs. The caller deletes them after the new final is committed.
+     */
+    public function finalize(object $case, int $actorId, bool $replace = false): array
     {
-        if ($this->latest($case, self::FINAL_SIGNED) !== null) {
+        $previous = DB::table('i983_documents')
+            ->where('tenant_id', $case->tenant_id)
+            ->where('case_id', $case->id)
+            ->where('kind', self::FINAL_SIGNED)
+            ->orderBy('id')
+            ->get();
+
+        if (! $replace && $previous->isNotEmpty()) {
             throw ValidationException::withMessages([
                 'form' => 'This I-983 is already finalized. The finalized PDF was not replaced.',
+            ]);
+        }
+
+        if ($replace && $previous->isEmpty()) {
+            throw ValidationException::withMessages([
+                'form' => 'There is no final PDF to regenerate.',
             ]);
         }
 
@@ -245,6 +301,37 @@ class I983Documents
         if ($prepared['overlaid']) {
             app(I983Evaluations::class)->markStored($case, $documentId);
         }
+
+        if (! $replace) {
+            return [];
+        }
+
+        $previousIds = $previous->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+
+        if ($previousIds !== []) {
+            DB::table('i983_evaluations')
+                ->where('tenant_id', $case->tenant_id)
+                ->where('case_id', $case->id)
+                ->whereIn('document_id', $previousIds)
+                ->update([
+                    'document_id' => $documentId,
+                    'updated_at' => now(),
+                ]);
+        }
+
+        $paths = [];
+
+        foreach ($previous as $row) {
+            DB::table('i983_documents')
+                ->where('id', $row->id)
+                ->where('tenant_id', $case->tenant_id)
+                ->where('case_id', $case->id)
+                ->where('kind', self::FINAL_SIGNED)
+                ->delete();
+            $paths[] = (string) $row->file_path;
+        }
+
+        return $paths;
     }
 
     public function storeEvaluation(object $case, string $bytes, int $actorId, int $sourceId): int
@@ -347,6 +434,7 @@ class I983Documents
         $version = ((int) DB::table('i983_documents')->where('case_id', $case->id)->where('kind', $kind)->max('version')) + 1;
         $path = 'i983/'.$case->tenant_id.'/'.$case->id.'/'.$kind.'-v'.$version.'.pdf';
         Storage::disk('local')->put($path, $bytes);
+        $this->rememberRegenerationFile($path);
 
         try {
             $id = DB::table('i983_documents')->insertGetId([
@@ -379,6 +467,47 @@ class I983Documents
         }
 
         return (int) $id;
+    }
+
+    private function rememberRegenerationFile(string $path): void
+    {
+        if ($this->regenerationTracking > 0 && $path !== '') {
+            $this->regenerationFiles[] = $path;
+        }
+    }
+
+    public function deleteUnreferencedFile(string $path): void
+    {
+        if ($path === '' || $this->fileIsReferenced($path)) {
+            return;
+        }
+
+        Storage::disk('local')->delete($path);
+    }
+
+    private function fileIsReferenced(string $path): bool
+    {
+        if (DB::table('i983_documents')->where('file_path', $path)->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('i983_certifications') && DB::table('i983_certifications')->where('signature_path', $path)->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('i983_student_certifications') && DB::table('i983_student_certifications')->where('signature_path', $path)->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('i983_signatories') && DB::table('i983_signatories')->where('image_path', $path)->exists()) {
+            return true;
+        }
+
+        return Schema::hasTable('i983_evaluations') && DB::table('i983_evaluations')
+            ->where(function ($query) use ($path): void {
+                $query->where('student_signature_path', $path)->orWhere('employer_signature_path', $path);
+            })
+            ->exists();
     }
 
     private function latest(object $case, string $kind): ?object

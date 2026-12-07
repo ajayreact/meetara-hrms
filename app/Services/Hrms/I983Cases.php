@@ -16,6 +16,12 @@ use Illuminate\Validation\ValidationException;
 
 class I983Cases
 {
+    /**
+     * Runs once inside the locked regeneration, after the new final is stored and before commit.
+     * Tests use it to start a second regeneration while the first lock is held.
+     */
+    public static ?\Closure $duringLockedRegeneration = null;
+
     public function __construct(
         private readonly I983Documents $documents,
         private readonly I983Signatory $signatory,
@@ -364,10 +370,30 @@ class I983Cases
     /**
      * @param  array<string, mixed>  $input
      */
-    public function saveEmployer(User $actor, int $caseId, array $input, bool $finalize): void
+    public function saveEmployer(User $actor, int $caseId, array $input, bool $finalize): string
     {
         $case = $this->caseFor($actor, $caseId);
+        $hasFinal = $case->status === 'finalized' || DB::table('i983_documents')
+            ->where('tenant_id', $case->tenant_id)
+            ->where('case_id', $caseId)
+            ->where('kind', I983Documents::FINAL_SIGNED)
+            ->exists();
+
+        if ($hasFinal) {
+            return $this->saveEmployerAfterFinal($actor, $case, $caseId, $input, $finalize);
+        }
+
         $this->assertEditable($case);
+        $this->persistEmployer($actor, $case, $caseId, $input, $finalize, false);
+
+        return '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function persistEmployer(User $actor, object $case, int $caseId, array $input, bool $finalize, bool $keepFinalizedAt): void
+    {
         $postedCompensation = array_key_exists('opt_hours', $input) || array_key_exists('hourly_rate', $input);
         $existing = DB::table('i983_employers')->where('case_id', $caseId)->first();
 
@@ -419,13 +445,190 @@ class I983Cases
             'annual_compensation' => $values['annual_compensation'],
             'other_compensation' => $values['other_compensation'],
             'start_date' => $values['start_date'],
-            'finalized_at' => $finalize ? now() : null,
+            'finalized_at' => $finalize ? now() : ($keepFinalizedAt ? ($existing?->finalized_at ?? null) : null),
             'updated_by' => $actor->id,
             'updated_at' => now(),
         ]);
         $this->syncDerivedName((int) $case->tenant_id, $caseId, 'employer_name', (string) ($values['legal_name'] ?? ''), 'hr', (int) $actor->id);
         $this->rememberCompanyProfile($actor, $values, $postedCompensation);
         $this->event((int) $case->tenant_id, $caseId, (int) $actor->id, 'hr', $finalize ? 'employer_finalized' : 'employer_saved', 'employer');
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function saveEmployerAfterFinal(User $actor, object $case, int $caseId, array $input, bool $finalize): string
+    {
+        if ($finalize) {
+            throw ValidationException::withMessages([
+                'employer' => 'This I-983 already has a final PDF. Save the employer change and confirm regeneration instead.',
+            ]);
+        }
+
+        $values = $this->preparedEmployerValues($caseId, $input);
+
+        if (! $this->employerChanged($caseId, $values)) {
+            return 'Employer information is unchanged. The final PDF was not replaced.';
+        }
+
+        if (! $this->wantsRegeneration($input)) {
+            throw ValidationException::withMessages([
+                'regenerate_final' => 'Employer information changed after the final PDF was generated. Confirm that the final PDF should be regenerated.',
+            ]);
+        }
+
+        if (! $this->canSign($actor)) {
+            throw ValidationException::withMessages([
+                'regenerate_final' => 'Only an official who can sign this I-983 can regenerate the final PDF.',
+            ]);
+        }
+
+        $this->documents->trackRegenerationFiles();
+
+        try {
+            $outcome = DB::transaction(function () use ($actor, $case, $caseId, $input): array {
+                $locked = DB::table('i983_cases')
+                    ->where('tenant_id', $case->tenant_id)
+                    ->where('id', $caseId)
+                    ->lockForUpdate()
+                    ->first();
+                abort_if($locked === null, 404);
+
+                $values = $this->preparedEmployerValues($caseId, $input, true);
+
+                if (! $this->employerChanged($caseId, $values, true)) {
+                    return ['message' => 'Employer information is unchanged. The final PDF was not replaced.', 'retire' => []];
+                }
+
+                if (! $this->wantsRegeneration($input)) {
+                    throw ValidationException::withMessages([
+                        'regenerate_final' => 'Employer information changed after the final PDF was generated. Confirm that the final PDF should be regenerated.',
+                    ]);
+                }
+
+                $this->persistEmployer($actor, $case, $caseId, $input, false, true);
+                $this->documents->workingCopy($caseId, (int) $actor->id);
+                $previousSignature = $this->applySignature($actor, $caseId, ['confirm' => '1'], true);
+                $previousFinals = $this->documents->finalize($this->caseFor($actor, $caseId), (int) $actor->id, true);
+                $hook = self::$duringLockedRegeneration;
+                self::$duringLockedRegeneration = null;
+
+                if ($hook instanceof \Closure) {
+                    $hook();
+                }
+
+                return [
+                    'message' => 'The final I-983 PDF was regenerated from the updated employer information. The previous final PDF is no longer the final version.',
+                    'retire' => array_values(array_filter([$previousSignature, ...$previousFinals], fn (mixed $path): bool => is_string($path) && $path !== '')),
+                ];
+            });
+        } catch (\Throwable $exception) {
+            $created = $this->documents->trackedRegenerationFiles();
+            $this->documents->stopTrackingRegenerationFiles();
+
+            foreach ($created as $path) {
+                $this->documents->deleteUnreferencedFile($path);
+            }
+
+            throw $exception;
+        }
+
+        $this->documents->stopTrackingRegenerationFiles();
+
+        foreach ($outcome['retire'] as $path) {
+            $this->documents->deleteUnreferencedFile($path);
+        }
+
+        return $outcome['message'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function wantsRegeneration(array $input): bool
+    {
+        return $this->confirmed($input) && in_array($input['regenerate_final'] ?? null, [true, 1, '1', 'on', 'true'], true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private function preparedEmployerValues(int $caseId, array $input, bool $lock = false): array
+    {
+        $existingQuery = DB::table('i983_employers')->where('case_id', $caseId);
+        $existing = ($lock ? $existingQuery->lockForUpdate() : $existingQuery)->first();
+
+        if ($existing !== null) {
+            foreach (['opt_hours', 'hourly_rate', 'annual_compensation', 'salary_frequency', 'other_compensation', 'start_date', 'salary'] as $field) {
+                if (! array_key_exists($field, $input)) {
+                    $input[$field] = $existing->{$field};
+                }
+            }
+        }
+
+        $input = [...$input, ...$this->employerProfiles->splitAddress(
+            (string) ($input['street'] ?? ''),
+            (string) ($input['suite'] ?? ''),
+            (string) ($input['city'] ?? ''),
+            (string) ($input['state'] ?? ''),
+            (string) ($input['zip'] ?? ''),
+        )];
+        $values = $this->employerValues($input);
+        $this->documents->assertEmployerAddressLayout([
+            'street' => (string) ($values['street'] ?? ''),
+            'suite' => (string) ($values['suite'] ?? ''),
+            'city' => (string) ($values['city'] ?? ''),
+            'state' => (string) ($values['state'] ?? ''),
+            'zip' => (string) ($values['zip'] ?? ''),
+        ]);
+
+        return $values;
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function employerChanged(int $caseId, array $values, bool $lock = false): bool
+    {
+        $existingQuery = DB::table('i983_employers')->where('case_id', $caseId);
+        $existing = ($lock ? $existingQuery->lockForUpdate() : $existingQuery)->first();
+
+        if ($existing === null) {
+            return true;
+        }
+
+        $current = [
+            'legal_name' => $this->blank($existing->legal_name),
+            'street' => $this->blank($existing->street),
+            'suite' => $this->blank($existing->suite),
+            'website' => $this->blank($existing->website),
+            'city' => $this->blank($existing->city),
+            'state' => $this->blank($existing->state),
+            'zip' => $this->blank($existing->zip),
+            'ein' => $this->blank($this->reveal($existing->ein_ciphertext ?? null)),
+            'employee_count' => $existing->employee_count === null ? null : (int) $existing->employee_count,
+            'naics' => $this->blank($existing->naics),
+            'opt_hours' => $existing->opt_hours === null ? null : (int) $existing->opt_hours,
+            'hourly_rate' => $existing->hourly_rate === null ? null : number_format((float) $existing->hourly_rate, 2, '.', ''),
+            'salary' => $existing->salary === null ? null : number_format((float) $existing->salary, 2, '.', ''),
+            'salary_frequency' => $this->blank($existing->salary_frequency),
+            'annual_compensation' => $existing->annual_compensation === null ? null : number_format((float) $existing->annual_compensation, 2, '.', ''),
+            'other_compensation' => $this->blank($existing->other_compensation),
+            'start_date' => $existing->start_date === null ? null : substr((string) $existing->start_date, 0, 10),
+        ];
+
+        foreach ($current as $field => $stored) {
+            $next = $values[$field] ?? null;
+            $stored = $stored === '' ? null : $stored;
+            $next = $next === '' ? null : $next;
+
+            if ((string) $stored !== (string) $next) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -556,11 +759,14 @@ class I983Cases
     /**
      * @param  array<string, mixed>  $input
      */
-    public function applySignature(User $actor, int $caseId, array $input): void
+    public function applySignature(User $actor, int $caseId, array $input, bool $replacingFinal = false): ?string
     {
         abort_unless($this->canSign($actor), 403);
         $case = $this->caseFor($actor, $caseId);
-        $this->assertEditable($case);
+
+        if (! $replacingFinal) {
+            $this->assertEditable($case);
+        }
 
         if (! $this->confirmed($input)) {
             throw ValidationException::withMessages([
@@ -577,7 +783,7 @@ class I983Cases
             ]);
         }
 
-        $this->documents->sign($case, (int) $actor->id, $profile['path'], $profile['name'], $profile['title'], $organization);
+        return $this->documents->sign($case, (int) $actor->id, $profile['path'], $profile['name'], $profile['title'], $organization);
     }
 
     /**

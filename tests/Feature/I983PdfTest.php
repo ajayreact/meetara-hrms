@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Hrms\I983Cases;
 use App\Services\Hrms\I983Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -578,6 +579,398 @@ class I983PdfTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_a_confirmed_section_3_change_replaces_the_final_pdf(): void
+    {
+        Mail::fake();
+        $company = CompanyFixture::make('Acme People', 'acme-i983-regenerate-final');
+        $owner = $this->owner($company);
+        $this->actingAs($company->hr)->post('/i983', [
+            'candidate_name' => 'Riley Quinn',
+            'candidate_email' => 'riley.regenerate@example.test',
+        ])->assertRedirect();
+        $link = (string) session('i983_link');
+        $caseId = (int) DB::table('i983_cases')->where('tenant_id', $company->id)->value('id');
+        $this->post($link, $this->student([
+            'email' => 'riley.regenerate@example.test',
+        ], true))->assertRedirect();
+        $student = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->first();
+        $studentBytes = Storage::disk('local')->get($student->file_path);
+
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/employer', $this->employer())->assertRedirect();
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/training', $this->training('Practice one reviewed workflow.'))->assertRedirect();
+        $this->actingAs($company->hr)->post('/i983/signature', [
+            'signatory_name' => 'Priya Shah',
+            'signatory_title' => 'HR Manager',
+            'signature' => UploadedFile::fake()->image('signature.jpg', 240, 60),
+        ])->assertRedirect();
+        $this->actingAs($owner)->post('/i983/'.$caseId.'/final', ['confirm' => '1'])->assertRedirect();
+
+        $original = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->first();
+        $originalBytes = Storage::disk('local')->get($original->file_path);
+        $originalPath = (string) $original->file_path;
+        $this->assertStringContainsString('04-06-2026', $originalBytes);
+
+        $changed = [...$this->employer(), 'start_date' => '2026-07-01'];
+        $this->actingAs($owner)->post('/i983/'.$caseId.'/employer', $changed)->assertSessionHasErrors('regenerate_final');
+        $this->assertSame('2026-04-06', substr((string) DB::table('i983_employers')->where('case_id', $caseId)->value('start_date'), 0, 10));
+        $this->assertSame($originalBytes, Storage::disk('local')->get($originalPath));
+        $this->assertSame(1, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->count());
+
+        $this->actingAs($owner)->post('/i983/'.$caseId.'/employer', [
+            ...$changed,
+            'regenerate_final' => '1',
+            'confirm' => '1',
+        ])->assertRedirect()->assertSessionHas('status', 'The final I-983 PDF was regenerated from the updated employer information. The previous final PDF is no longer the final version.');
+
+        $this->assertSame('2026-07-01', substr((string) DB::table('i983_employers')->where('case_id', $caseId)->value('start_date'), 0, 10));
+        $this->assertSame(1, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->count());
+        $this->assertFalse(Storage::disk('local')->exists($originalPath));
+        $replacement = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->first();
+        $replacementBytes = Storage::disk('local')->get($replacement->file_path);
+        $this->assertNotSame((int) $original->id, (int) $replacement->id);
+        $this->assertStringContainsString('07-01-2026', $replacementBytes);
+        $this->assertStringContainsString('(Acme People LLC)', $replacementBytes);
+        $this->assertSame($studentBytes, Storage::disk('local')->get($student->file_path));
+        $this->actingAs($company->hr)->get('/i983/'.$caseId)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('documents', fn (mixed $documents): bool => collect($documents)->pluck('kind')->all() === ['student_snapshot', 'hr_working', 'final_signed']
+                && (int) $documents[2]['id'] === (int) $replacement->id)
+        );
+        $this->assertSame($replacementBytes, $this->actingAs($company->hr)->get('/i983/'.$caseId.'/documents/'.$replacement->id.'/preview')->getContent());
+        $this->actingAs($owner)->post('/i983/'.$caseId.'/final', ['confirm' => '1'])->assertSessionHasErrors('form');
+        $this->actingAs($owner)->post('/i983/'.$caseId.'/employer', $changed)->assertRedirect()->assertSessionHas('status', 'Employer information is unchanged. The final PDF was not replaced.');
+        $this->assertSame($replacementBytes, Storage::disk('local')->get($replacement->file_path));
+        $this->assertSame(1, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_a_section_3_name_and_address_change_replaces_the_final_pdf(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-address', 'riley.address@example.test');
+        $changed = [...$this->employer(), 'legal_name' => 'Northwind Staffing LLC', 'street' => '900 Harbor Street', 'city' => 'Lansing', 'zip' => '48933'];
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $changed)->assertSessionHasErrors('regenerate_final');
+        $this->assertFinalUntouched($case);
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer($changed))
+            ->assertRedirect()
+            ->assertSessionHas('status', 'The final I-983 PDF was regenerated from the updated employer information. The previous final PDF is no longer the final version.');
+
+        $employer = DB::table('i983_employers')->where('case_id', $case['caseId'])->first();
+        $this->assertSame('Northwind Staffing LLC', $employer->legal_name);
+        $this->assertSame('900 Harbor Street', $employer->street);
+        $this->assertSame('Lansing', $employer->city);
+        $this->assertSame('48933', $employer->zip);
+        $this->assertFalse(Storage::disk('local')->exists($case['finalPath']));
+        $replacement = $this->onlyFinal($case['caseId']);
+        $bytes = Storage::disk('local')->get($replacement->file_path);
+        $this->assertNotSame($case['finalId'], (int) $replacement->id);
+        $this->assertStringContainsString('(Northwind Staffing LLC)', $bytes);
+        $this->assertStringContainsString('(900 Harbor Street)', $bytes);
+        $this->assertStringContainsString('(Lansing)', $bytes);
+        $this->assertSame($case['studentBytes'], Storage::disk('local')->get($case['studentPath']));
+        Mail::assertNothingSent();
+    }
+
+    public function test_dso_and_training_official_changes_do_not_replace_the_final_pdf(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-dso', 'riley.dso@example.test');
+
+        $this->post($case['link'], $this->student([
+            'email' => 'riley.dso@example.test',
+            'dso_name' => 'Gale Eureka Gibson',
+        ], true))->assertSessionHasErrors('form');
+        $this->actingAs($case['company']->hr)->post('/i983/'.$case['caseId'].'/training', [
+            ...$this->training('Practice one reviewed workflow.'),
+            'official_name' => 'Jordan Hale',
+        ])->assertSessionHasErrors('form');
+
+        $this->assertSame('Avery Cole', DB::table('i983_students')->where('case_id', $case['caseId'])->value('dso_name'));
+        $this->assertSame('Priya Shah', DB::table('i983_training_plans')->where('case_id', $case['caseId'])->value('official_name'));
+        $this->assertFinalUntouched($case);
+        $this->assertStringContainsString('(Avery Cole)', $case['finalBytes']);
+        $this->assertStringContainsString('(Priya Shah, HR Manager)', $case['finalBytes']);
+    }
+
+    public function test_several_section_3_fields_replace_one_final_pdf_and_a_repeat_does_not_add_another(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-many', 'riley.many@example.test');
+        $changed = [
+            ...$this->employer(),
+            'legal_name' => 'Harbor Employment LLC',
+            'street' => '50 Market Street',
+            'suite' => '12',
+            'website' => 'https://harbor.test',
+            'city' => 'Lansing',
+            'state' => 'MI',
+            'zip' => '48933',
+            'ein' => '12-3456789',
+            'employee_count' => 44,
+            'naics' => '541512',
+            'opt_hours' => 32,
+            'hourly_rate' => '25.00',
+            'salary_frequency' => 'year',
+            'other_compensation' => 'Transit stipend',
+            'start_date' => '2026-08-20',
+        ];
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer($changed))->assertRedirect();
+
+        $employer = DB::table('i983_employers')->where('case_id', $case['caseId'])->first();
+        $this->assertSame('Harbor Employment LLC', $employer->legal_name);
+        $this->assertSame('50 Market Street', $employer->street);
+        $this->assertSame('12', $employer->suite);
+        $this->assertSame('https://harbor.test', $employer->website);
+        $this->assertSame('Lansing', $employer->city);
+        $this->assertSame('MI', $employer->state);
+        $this->assertSame('48933', $employer->zip);
+        $this->assertSame('12-3456789', $this->revealEmployerEin($employer->ein_ciphertext));
+        $this->assertSame(44, (int) $employer->employee_count);
+        $this->assertSame('541512', $employer->naics);
+        $this->assertSame(32, (int) $employer->opt_hours);
+        $this->assertSame('25.00', number_format((float) $employer->hourly_rate, 2, '.', ''));
+        $this->assertSame('year', $employer->salary_frequency);
+        $this->assertSame('41600.00', number_format((float) $employer->annual_compensation, 2, '.', ''));
+        $this->assertSame('Transit stipend', $employer->other_compensation);
+        $this->assertSame('2026-08-20', substr((string) $employer->start_date, 0, 10));
+        $this->assertFalse(Storage::disk('local')->exists($case['finalPath']));
+        $replacement = $this->onlyFinal($case['caseId']);
+        $bytes = Storage::disk('local')->get($replacement->file_path);
+        $this->assertStringContainsString('(Harbor Employment LLC)', $bytes);
+        $this->assertStringContainsString('(50 Market Street)', $bytes);
+        $this->assertStringContainsString('(12-3456789)', $bytes);
+        $this->assertStringContainsString('(44)', $bytes);
+        $this->assertStringContainsString('(541512)', $bytes);
+        $this->assertStringContainsString('(41600.00)', $bytes);
+        $this->assertStringContainsString('(Transit stipend)', $bytes);
+        $this->assertStringContainsString('08-20-2026', $bytes);
+        $this->assertSame($case['studentBytes'], Storage::disk('local')->get($case['studentPath']));
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer($changed))
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Employer information is unchanged. The final PDF was not replaced.');
+        $this->assertSame(1, DB::table('i983_documents')->where('case_id', $case['caseId'])->where('kind', 'final_signed')->count());
+        $this->assertSame($bytes, Storage::disk('local')->get($replacement->file_path));
+
+        $again = [...$changed, 'start_date' => '2026-09-01'];
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer($again))->assertRedirect();
+        $this->assertFalse(Storage::disk('local')->exists($replacement->file_path));
+        $second = $this->onlyFinal($case['caseId']);
+        $this->assertNotSame((int) $replacement->id, (int) $second->id);
+        $this->assertStringContainsString('09-01-2026', Storage::disk('local')->get($second->file_path));
+        $this->assertSame($case['studentBytes'], Storage::disk('local')->get($case['studentPath']));
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/final', ['confirm' => '1'])->assertSessionHasErrors('form');
+        Mail::assertNothingSent();
+    }
+
+    public function test_an_unconfirmed_section_3_change_leaves_the_saved_employer_and_final_pdf(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-cancel', 'riley.cancel@example.test');
+        $changed = [...$this->employer(), 'start_date' => '2026-07-15', 'website' => 'https://changed.test'];
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $changed)->assertSessionHasErrors('regenerate_final');
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', [...$changed, 'confirm' => '1'])->assertSessionHasErrors('regenerate_final');
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', [...$changed, 'regenerate_final' => '1'])->assertSessionHasErrors('regenerate_final');
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->employer())
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Employer information is unchanged. The final PDF was not replaced.');
+
+        $this->assertSame('https://acme.test', DB::table('i983_employers')->where('case_id', $case['caseId'])->value('website'));
+        $this->assertFinalUntouched($case);
+    }
+
+    public function test_a_failed_pdf_generation_rolls_back_the_employer_change_and_keeps_the_final_pdf(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-generate-fail', 'riley.generate-fail@example.test');
+        $signature = (string) DB::table('i983_certifications')->where('case_id', $case['caseId'])->where('party', 'employer')->value('signature_path');
+        $profile = DB::table('i983_employer_profiles')->where('tenant_id', $case['company']->id)->value('legal_name');
+        $before = $this->storedFiles();
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer([
+            ...$this->employer(),
+            'start_date' => '2026-10-01',
+            'other_compensation' => trim(str_repeat('Bonus stipend ', 40)),
+        ]))->assertSessionHasErrors('other_compensation');
+
+        $this->assertFinalUntouched($case);
+        $this->assertSame($before, $this->storedFiles());
+        $this->assertSame($signature, (string) DB::table('i983_certifications')->where('case_id', $case['caseId'])->where('party', 'employer')->value('signature_path'));
+        $this->assertTrue(Storage::disk('local')->exists($signature));
+        $this->assertSame($profile, DB::table('i983_employer_profiles')->where('tenant_id', $case['company']->id)->value('legal_name'));
+    }
+
+    public function test_a_failed_final_pdf_write_rolls_back_the_employer_change_and_keeps_the_final_pdf(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-store-fail', 'riley.store-fail@example.test');
+        $signature = (string) DB::table('i983_certifications')->where('case_id', $case['caseId'])->where('party', 'employer')->value('signature_path');
+        $profile = DB::table('i983_employer_profiles')->where('tenant_id', $case['company']->id)->value('legal_name');
+        $before = $this->storedFiles();
+        $real = Storage::disk('local');
+        $proxy = new class($real)
+        {
+            public function __construct(private readonly mixed $real) {}
+
+            public function put(string $path, mixed $contents, mixed $options = []): bool
+            {
+                if (str_contains($path, 'final_signed-v')) {
+                    throw new \RuntimeException('Simulated storage failure.');
+                }
+
+                return $this->real->put($path, $contents, $options);
+            }
+
+            public function __call(string $name, array $arguments): mixed
+            {
+                return $this->real->{$name}(...$arguments);
+            }
+        };
+        Storage::shouldReceive('disk')->andReturn($proxy);
+
+        $failed = false;
+
+        try {
+            $response = $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer([
+                ...$this->employer(),
+                'legal_name' => 'Storage Failure LLC',
+            ]));
+            $failed = $response->status() >= 500;
+        } catch (\Throwable) {
+            $failed = true;
+        }
+
+        $this->assertTrue($failed);
+        $this->assertFinalUntouched($case);
+        $this->assertSame('Acme People LLC', DB::table('i983_employers')->where('case_id', $case['caseId'])->value('legal_name'));
+        $this->assertSame($before, $this->storedFiles());
+        $this->assertSame($signature, (string) DB::table('i983_certifications')->where('case_id', $case['caseId'])->where('party', 'employer')->value('signature_path'));
+        $this->assertTrue(Storage::disk('local')->exists($signature));
+        $this->assertSame($profile, DB::table('i983_employer_profiles')->where('tenant_id', $case['company']->id)->value('legal_name'));
+    }
+
+    public function test_a_successful_regeneration_removes_only_unreferenced_files_after_commit(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-cleanup', 'riley.cleanup@example.test');
+        $signature = (string) DB::table('i983_certifications')->where('case_id', $case['caseId'])->where('party', 'employer')->value('signature_path');
+        $signatory = (string) DB::table('i983_signatories')->where('tenant_id', $case['company']->id)->value('image_path');
+        $studentSignature = (string) DB::table('i983_student_certifications')->where('case_id', $case['caseId'])->value('signature_path');
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer([
+            ...$this->employer(),
+            'start_date' => '2026-08-01',
+        ]))->assertRedirect();
+
+        $replacement = $this->onlyFinal($case['caseId']);
+        $newSignature = (string) DB::table('i983_certifications')->where('case_id', $case['caseId'])->where('party', 'employer')->value('signature_path');
+        $this->assertNotSame($case['finalId'], (int) $replacement->id);
+        $this->assertFalse(Storage::disk('local')->exists($case['finalPath']));
+        $this->assertFalse(Storage::disk('local')->exists($signature));
+        $this->assertNotSame($signature, $newSignature);
+        $this->assertTrue(Storage::disk('local')->exists($newSignature));
+        $this->assertTrue(Storage::disk('local')->exists($signatory));
+        $this->assertTrue(Storage::disk('local')->exists($studentSignature));
+        $this->assertSame($case['studentBytes'], Storage::disk('local')->get($case['studentPath']));
+        $this->assertStringContainsString('08-01-2026', Storage::disk('local')->get($replacement->file_path));
+    }
+
+    public function test_a_file_referenced_by_another_record_is_kept_when_the_final_pdf_is_replaced(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-shared-file', 'riley.shared@example.test');
+        $row = (array) DB::table('i983_documents')->where('id', $case['finalId'])->first();
+        unset($row['id']);
+        $row['kind'] = 'retained_copy';
+        DB::table('i983_documents')->insert($row);
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer([
+            ...$this->employer(),
+            'legal_name' => 'Shared File LLC',
+        ]))->assertRedirect();
+
+        $replacement = $this->onlyFinal($case['caseId']);
+        $this->assertNotSame($case['finalId'], (int) $replacement->id);
+        $this->assertTrue(Storage::disk('local')->exists($case['finalPath']));
+        $this->assertSame($case['finalBytes'], Storage::disk('local')->get($case['finalPath']));
+        $this->assertStringContainsString('(Shared File LLC)', Storage::disk('local')->get($replacement->file_path));
+        $this->assertSame(1, DB::table('i983_documents')->where('case_id', $case['caseId'])->where('kind', 'retained_copy')->count());
+        $this->assertSame($case['studentBytes'], Storage::disk('local')->get($case['studentPath']));
+    }
+
+    public function test_a_second_regeneration_inside_the_case_lock_keeps_one_final_pdf(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-lock', 'riley.lock@example.test');
+        $changed = $this->confirmedEmployer([...$this->employer(), 'start_date' => '2026-12-01']);
+        $nestedStatus = null;
+        $documentsDuringLock = null;
+        I983Cases::$duringLockedRegeneration = function () use ($case, $changed, &$nestedStatus, &$documentsDuringLock): void {
+            $before = DB::table('i983_documents')->where('case_id', $case['caseId'])->count();
+            $response = $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $changed);
+            $response->assertRedirect();
+            $nestedStatus = session('status');
+            $documentsDuringLock = DB::table('i983_documents')->where('case_id', $case['caseId'])->count();
+            $this->assertSame($before, $documentsDuringLock);
+        };
+
+        try {
+            $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $changed)
+                ->assertRedirect()
+                ->assertSessionHas('status', 'The final I-983 PDF was regenerated from the updated employer information. The previous final PDF is no longer the final version.');
+        } finally {
+            I983Cases::$duringLockedRegeneration = null;
+        }
+
+        $this->assertSame('Employer information is unchanged. The final PDF was not replaced.', $nestedStatus);
+        $this->assertSame('2026-12-01', substr((string) DB::table('i983_employers')->where('case_id', $case['caseId'])->value('start_date'), 0, 10));
+        $replacement = $this->onlyFinal($case['caseId']);
+        $this->assertNotSame($case['finalId'], (int) $replacement->id);
+        $this->assertStringContainsString('12-01-2026', Storage::disk('local')->get($replacement->file_path));
+        $this->assertSame($case['studentBytes'], Storage::disk('local')->get($case['studentPath']));
+    }
+
+    public function test_a_completed_page_five_evaluation_remains_in_the_regenerated_final_pdf(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-evaluation', 'riley.evaluation@example.test', true);
+        $before = DB::table('i983_evaluations')->where('case_id', $case['caseId'])->first();
+        $this->assertNotNull($before);
+        $this->assertSame($case['finalId'], (int) $before->document_id);
+        $this->assertStringContainsString('(I completed the assigned projects.)', $case['finalBytes']);
+
+        $this->actingAs($case['owner'])->post('/i983/'.$case['caseId'].'/employer', $this->confirmedEmployer([
+            ...$this->employer(),
+            'start_date' => '2026-09-15',
+        ]))->assertRedirect();
+
+        $after = DB::table('i983_evaluations')->where('case_id', $case['caseId'])->first();
+        $replacement = $this->onlyFinal($case['caseId']);
+        $bytes = Storage::disk('local')->get($replacement->file_path);
+        $this->assertStringContainsString('(I completed the assigned projects.)', $bytes);
+        $this->assertStringContainsString('09-15-2026', $bytes);
+        $this->assertSame((int) $replacement->id, (int) $after->document_id);
+        $this->assertSame($before->narrative, $after->narrative);
+        $this->assertSame((string) $before->date_from, (string) $after->date_from);
+        $this->assertSame((string) $before->date_to, (string) $after->date_to);
+        $this->assertSame($before->student_printed_name, $after->student_printed_name);
+        $this->assertSame($before->employer_printed_name, $after->employer_printed_name);
+        $this->assertSame($before->employer_title, $after->employer_title);
+        $this->assertSame($before->student_signature_path, $after->student_signature_path);
+        $this->assertSame($before->employer_signature_path, $after->employer_signature_path);
+        $this->assertSame((string) $before->student_signed_on, (string) $after->student_signed_on);
+        $this->assertSame((string) $before->employer_signed_on, (string) $after->employer_signed_on);
+        $this->assertSame($before->status, $after->status);
+        $this->assertTrue(Storage::disk('local')->exists((string) $after->student_signature_path));
+        $this->assertTrue(Storage::disk('local')->exists((string) $after->employer_signature_path));
+        $this->assertSame($case['studentBytes'], Storage::disk('local')->get($case['studentPath']));
+        $this->assertSame(1, DB::table('i983_evaluations')->where('case_id', $case['caseId'])->count());
+    }
+
+    public function test_another_company_or_an_employee_cannot_regenerate_the_final_pdf(): void
+    {
+        $case = $this->finalizedCase('acme-i983-regenerate-auth', 'riley.auth@example.test');
+        $changed = $this->confirmedEmployer([...$this->employer(), 'start_date' => '2026-11-02']);
+        $other = CompanyFixture::make('Other People', 'other-i983-regenerate-auth');
+
+        $this->actingAs($case['company']->employee)->post('/i983/'.$case['caseId'].'/employer', $changed)->assertForbidden();
+        $this->actingAs($this->owner($other))->post('/i983/'.$case['caseId'].'/employer', $changed)->assertNotFound();
+        $this->assertFinalUntouched($case);
+    }
+
     public function test_remote_training_prints_the_candidate_address_and_on_site_training_keeps_the_employer_site(): void
     {
         Mail::fake();
@@ -665,6 +1058,105 @@ class I983PdfTest extends TestCase
         preg_match_all('/BT \/F1 ([0-9.]+) Tf ET/', substr($long, 0, $nameAt), $fonts);
         $this->assertSame('7.00', (string) end($fonts[1]));
         $this->assertStringContainsString('BT /F1 8.00 Tf ET', substr($long, $nameAt, $emailAt - $nameAt));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function confirmedEmployer(array $payload): array
+    {
+        return [...$payload, 'regenerate_final' => '1', 'confirm' => '1'];
+    }
+
+    /**
+     * @return array{company: CompanyFixture, owner: User, caseId: int, link: string, studentPath: string, studentBytes: string, finalId: int, finalPath: string, finalBytes: string}
+     */
+    private function finalizedCase(string $slug, string $email, bool $evaluation = false): array
+    {
+        Mail::fake();
+        $company = CompanyFixture::make('Acme People', $slug);
+        $owner = $this->owner($company);
+        $this->actingAs($company->hr)->post('/i983', [
+            'candidate_name' => 'Riley Quinn',
+            'candidate_email' => $email,
+        ])->assertRedirect();
+        $link = (string) session('i983_link');
+        $caseId = (int) DB::table('i983_cases')->where('tenant_id', $company->id)->value('id');
+        $this->post($link, $this->student(['email' => $email], true))->assertRedirect();
+        $student = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->first();
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/employer', $this->employer())->assertRedirect();
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/training', $this->training('Practice one reviewed workflow.'))->assertRedirect();
+        $this->actingAs($company->hr)->post('/i983/signature', [
+            'signatory_name' => 'Priya Shah',
+            'signatory_title' => 'HR Manager',
+            'signature' => UploadedFile::fake()->image('signature.jpg', 240, 60),
+        ])->assertRedirect();
+
+        if ($evaluation) {
+            $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
+                'date_from' => '2026-06-01',
+                'date_to' => '2028-04-05',
+            ])->assertRedirect();
+            $this->post($link.'/evaluation', [
+                'narrative' => 'I completed the assigned projects.',
+                'signature' => I983StudentSignature::fields()['signature'],
+            ])->assertRedirect()->assertSessionHasNoErrors();
+            $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/signature')->assertRedirect()->assertSessionHasNoErrors();
+        }
+
+        $this->actingAs($owner)->post('/i983/'.$caseId.'/final', ['confirm' => '1'])->assertRedirect();
+        $final = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->first();
+
+        return [
+            'company' => $company,
+            'owner' => $owner,
+            'caseId' => $caseId,
+            'link' => $link,
+            'studentPath' => (string) $student->file_path,
+            'studentBytes' => (string) Storage::disk('local')->get($student->file_path),
+            'finalId' => (int) $final->id,
+            'finalPath' => (string) $final->file_path,
+            'finalBytes' => (string) Storage::disk('local')->get($final->file_path),
+        ];
+    }
+
+    /**
+     * @param  array{company: CompanyFixture, owner: User, caseId: int, link: string, studentPath: string, studentBytes: string, finalId: int, finalPath: string, finalBytes: string}  $case
+     */
+    private function assertFinalUntouched(array $case): void
+    {
+        $this->assertSame('Acme People LLC', DB::table('i983_employers')->where('case_id', $case['caseId'])->value('legal_name'));
+        $this->assertSame('2026-04-06', substr((string) DB::table('i983_employers')->where('case_id', $case['caseId'])->value('start_date'), 0, 10));
+        $this->assertSame($case['finalBytes'], Storage::disk('local')->get($case['finalPath']));
+        $this->assertSame($case['studentBytes'], Storage::disk('local')->get($case['studentPath']));
+        $this->assertSame(1, DB::table('i983_documents')->where('case_id', $case['caseId'])->where('kind', 'final_signed')->count());
+        $this->assertSame(1, DB::table('i983_documents')->where('case_id', $case['caseId'])->where('kind', 'student_snapshot')->count());
+        $this->assertSame($case['finalId'], (int) DB::table('i983_documents')->where('case_id', $case['caseId'])->where('kind', 'final_signed')->value('id'));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function storedFiles(): array
+    {
+        $files = Storage::disk('local')->allFiles();
+        sort($files);
+
+        return $files;
+    }
+
+    private function onlyFinal(int $caseId): object
+    {
+        $rows = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->get();
+        $this->assertCount(1, $rows);
+
+        return $rows->first();
+    }
+
+    private function revealEmployerEin(mixed $ciphertext): string
+    {
+        return \Illuminate\Support\Facades\Crypt::decryptString((string) $ciphertext);
     }
 
     private function owner(CompanyFixture $company): User

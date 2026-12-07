@@ -98,9 +98,9 @@ class I983CaseController extends Controller
     public function saveEmployer(Request $request, int $case): RedirectResponse
     {
         $actor = $this->manager($request);
-        $this->cases->saveEmployer($actor, $case, $request->all(), false);
+        $message = $this->cases->saveEmployer($actor, $case, $request->all(), false);
 
-        return back()->with('status', $this->cases->employerSavedStatus($actor, $case));
+        return back()->with('status', $message !== '' ? $message : $this->cases->employerSavedStatus($actor, $case));
     }
 
     public function finalizeEmployer(Request $request, int $case): RedirectResponse

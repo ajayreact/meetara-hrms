@@ -1,5 +1,6 @@
 import { HrmsLayout, PageIntro } from '@/components/hrms/hrms-layout';
 import { FileUpload } from '@/components/ui/file-upload';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SectionCard } from '@/components/hrms/section-card';
 import type { HrmsPageProps } from '@/types/hrms';
 import { Link, useForm } from '@inertiajs/react';
@@ -223,6 +224,8 @@ export default function I983Show({ workspace, case: record, student, employer, t
         annual_compensation: employer.annualCompensation,
         other_compensation: employer.otherCompensation,
         start_date: employer.startDate,
+        regenerate_final: '',
+        confirm: '',
     });
     const trainingForm = useForm({
         student_name: training.studentName,
@@ -248,6 +251,8 @@ export default function I983Show({ workspace, case: record, student, employer, t
     });
     const finalForm = useForm({ confirm: false });
     const [editing, setEditing] = useState<string | null>(null);
+    const [regenerateOpen, setRegenerateOpen] = useState(false);
+    const hasFinal = record.status === 'finalized' || documents.some((document) => document.kind === 'final_signed');
 
     useEffect(() => {
         if (trainingForm.data.employer_name !== training.employerName) {
@@ -265,9 +270,57 @@ export default function I983Show({ workspace, case: record, student, employer, t
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [employerForm.data.opt_hours, employerForm.data.hourly_rate, employerForm.data.annual_compensation]);
 
+    useEffect(() => {
+        if (employerForm.errors.regenerate_final) {
+            setRegenerateOpen(true);
+        }
+    }, [employerForm.errors.regenerate_final]);
+
+    function employerSectionChanged(): boolean {
+        const pairs: Array<[string, string]> = [
+            [employerForm.data.legal_name, employer.legalName],
+            [employerForm.data.street, employer.street],
+            [employerForm.data.suite, employer.suite],
+            [employerForm.data.website, employer.website],
+            [employerForm.data.city, employer.city],
+            [employerForm.data.state, employer.state],
+            [employerForm.data.zip, employer.zip],
+            [employerForm.data.ein, employer.ein],
+            [employerForm.data.employee_count, employer.employeeCount],
+            [employerForm.data.naics, employer.naics],
+            [employerForm.data.opt_hours, employer.optHours],
+            [employerForm.data.hourly_rate, employer.hourlyRate],
+            [employerForm.data.salary_frequency, employer.salaryFrequency || 'year'],
+            [employerForm.data.annual_compensation, employer.annualCompensation],
+            [employerForm.data.other_compensation, employer.otherCompensation],
+            [employerForm.data.start_date, employer.startDate],
+        ];
+
+        return pairs.some(([next, stored]) => next.trim() !== stored.trim());
+    }
+
     function saveEmployer(event: FormEvent) {
         event.preventDefault();
-        employerForm.post(route('hrms.i983.employer', record.id));
+
+        if (hasFinal && employerSectionChanged()) {
+            setRegenerateOpen(true);
+            return;
+        }
+
+        employerForm.post(route('hrms.i983.employer', record.id), {
+            onSuccess: () => setEditing(null),
+        });
+    }
+
+    function confirmRegenerate() {
+        employerForm.transform((data) => ({ ...data, regenerate_final: '1', confirm: '1' }));
+        employerForm.post(route('hrms.i983.employer', record.id), {
+            onFinish: () => employerForm.transform((data) => ({ ...data, regenerate_final: '', confirm: '' })),
+            onSuccess: () => {
+                setRegenerateOpen(false);
+                setEditing(null);
+            },
+        });
     }
 
     function saveTraining(event: FormEvent) {
@@ -453,6 +506,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                         {employerForm.errors.hourly_rate && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.hourly_rate}</p>}
                         {employerForm.errors.annual_compensation && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.annual_compensation}</p>}
                         {employerForm.errors.salary && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.salary}</p>}
+                        {employerForm.errors.regenerate_final && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.regenerate_final}</p>}
                         <button className="mt-3 rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white" type="submit" disabled={employerForm.processing}>Save employer information</button>
                     </SectionCard>
                 </form>
@@ -573,7 +627,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                             <button className="mt-3 w-full rounded-xl bg-teal-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50" type="submit" disabled={finalForm.processing || !finalForm.data.confirm || !workflow.canGenerateFinal}>Generate Final PDF</button>
                         </form>
                     )}
-                    {record.status === 'finalized' && <p className="mb-4 text-sm text-slate-600">The final PDF is stored below. It is not replaced.</p>}
+                    {record.status === 'finalized' && <p className="mb-4 text-sm text-slate-600">The final PDF is stored below. Changing Section 3 asks you to regenerate it before the new employer information is saved.</p>}
                     {documents.length === 0 ? <p className="text-sm text-slate-600">No official PDF has been stored.</p> : (
                         <ul className="space-y-3 text-sm text-slate-700">
                             {documents.map((document) => (
@@ -592,6 +646,19 @@ export default function I983Show({ workspace, case: record, student, employer, t
                 </SectionCard>
                 )}
             </div>
+            <Dialog open={regenerateOpen} onOpenChange={setRegenerateOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Regenerate the final PDF?</DialogTitle>
+                        <DialogDescription>Section 3 changed after the final PDF was generated. Regenerating stores a new final PDF from this employer information. The previous final PDF will no longer be the final version.</DialogDescription>
+                    </DialogHeader>
+                    {employerForm.errors.regenerate_final && <p className="text-sm text-rose-700">{employerForm.errors.regenerate_final}</p>}
+                    <DialogFooter>
+                        <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm" type="button" onClick={() => setRegenerateOpen(false)}>Cancel</button>
+                        <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50" type="button" disabled={employerForm.processing} onClick={confirmRegenerate}>Regenerate final PDF</button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </HrmsLayout>
     );
 }
