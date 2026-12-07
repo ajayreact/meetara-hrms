@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,9 +38,13 @@ class I983SubmissionController extends Controller
             abort(404);
         }
 
-        $this->cases->saveStudent($token, $request->except(['fax', 'submit']), $request->boolean('submit'));
+        try {
+            $this->cases->saveStudent($token, $request->except(['fax', 'submit']), $request->boolean('submit'));
+        } catch (ValidationException $exception) {
+            throw $exception->redirectTo($this->candidateFormUrl($token));
+        }
 
-        return back()->with('status', $request->boolean('submit')
+        return $this->toCandidateForm($token)->with('status', $request->boolean('submit')
             ? 'Section 1 and your Section 2 certification are saved. Section 1 and Student Role are locked. You can still update Goals and Objectives. Employer fields stay with HR. This was not sent to a school or agency.'
             : 'Draft saved on this link. You can return with the same link until it expires.');
     }
@@ -51,13 +56,18 @@ class I983SubmissionController extends Controller
         }
 
         $signature = $request->file('signature');
-        $this->evaluations->saveStudent(
-            $token,
-            $request->except(['fax', 'signature']),
-            $signature instanceof UploadedFile ? $signature : null,
-        );
 
-        return back()->with('status', $signature instanceof UploadedFile
+        try {
+            $this->evaluations->saveStudent(
+                $token,
+                $request->except(['fax', 'signature']),
+                $signature instanceof UploadedFile ? $signature : null,
+            );
+        } catch (ValidationException $exception) {
+            throw $exception->redirectTo($this->candidateFormUrl($token));
+        }
+
+        return $this->toCandidateForm($token)->with('status', $signature instanceof UploadedFile
             ? 'Your evaluation narrative and signature are saved.'
             : 'Your evaluation narrative is saved.');
     }
@@ -93,6 +103,16 @@ class I983SubmissionController extends Controller
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    private function toCandidateForm(string $token): RedirectResponse
+    {
+        return redirect()->to($this->candidateFormUrl($token));
+    }
+
+    private function candidateFormUrl(string $token): string
+    {
+        return route('i983.submit.show', ['token' => $token]);
     }
 
     /**

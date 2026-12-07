@@ -55,7 +55,7 @@ class I983StudentSignatureDraftTest extends TestCase
             'given_name' => 'Riley',
             'signature' => $drawing,
             'submit' => 0,
-        ])->assertRedirect();
+        ])->assertRedirect($link)->assertSessionHas('status', 'Draft saved on this link. You can return with the same link until it expires.');
 
         $draftPath = 'i983/'.$company->id.'/'.$caseId.'/student-signature-draft.png';
         $draftBytes = Storage::disk('local')->get($draftPath);
@@ -78,12 +78,13 @@ class I983StudentSignatureDraftTest extends TestCase
         $this->get($link.'/'.str_repeat('a', 64).'/signature')->assertNotFound();
         $this->get('/i983/s/'.str_repeat('b', 64).'/signature')->assertNotFound();
 
+        $this->actingAs($company->hr)->get('/i983/'.$caseId.'/draft')->assertOk();
         $this->post($link, [
             'surname' => 'Quinn',
             'given_name' => 'Riley',
             'goals' => 'Keep the saved drawing',
             'submit' => 0,
-        ])->assertRedirect();
+        ])->assertRedirect($link)->assertSessionHas('status', 'Draft saved on this link. You can return with the same link until it expires.');
         $this->assertSame($draftBytes, Storage::disk('local')->get($draftPath));
         $this->assertSame($draftBytes, $this->get($link.'/signature')->assertOk()->getContent());
 
@@ -102,7 +103,8 @@ class I983StudentSignatureDraftTest extends TestCase
         $this->assertIsString($stored);
         $this->assertNotSame($draftBytes, $stored);
 
-        $this->post($link, $this->sectionOne([], true))->assertRedirect();
+        $this->actingAs($company->hr)->get('/i983/'.$caseId.'/draft')->assertOk();
+        $this->post($link, $this->sectionOne([], true))->assertRedirect($link)->assertSessionHas('status', 'Section 1 and your Section 2 certification are saved. Section 1 and Student Role are locked. You can still update Goals and Objectives. Employer fields stay with HR. This was not sent to a school or agency.');
         $this->assertSame('student_submitted', DB::table('i983_cases')->where('id', $caseId)->value('status'));
         $this->assertFalse(Storage::disk('local')->exists($draftPath));
         $certification = DB::table('i983_student_certifications')->where('case_id', $caseId)->first();
@@ -131,16 +133,17 @@ class I983StudentSignatureDraftTest extends TestCase
         $link = (string) session('i983_link');
         $caseId = (int) DB::table('i983_cases')->where('tenant_id', $company->id)->value('id');
 
+        $this->actingAs($company->hr)->get('/i983/'.$caseId.'/draft')->assertOk();
         $this->post($link, [
             'surname' => 'Quinn',
             'signature' => $this->blankSignature(),
             'submit' => 0,
-        ])->assertSessionHasErrors('signature');
+        ])->assertRedirect($link)->assertSessionHasErrors('signature');
         $this->post($link, [
             'surname' => 'Quinn',
             'signature' => 'Riley Quinn',
             'submit' => 0,
-        ])->assertRedirect();
+        ])->assertRedirect($link);
 
         $this->assertFalse(Storage::disk('local')->exists('i983/'.$company->id.'/'.$caseId.'/student-signature-draft.png'));
         $this->assertSame(0, DB::table('i983_student_certifications')->where('case_id', $caseId)->count());
