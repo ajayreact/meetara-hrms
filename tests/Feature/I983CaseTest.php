@@ -372,6 +372,41 @@ class I983CaseTest extends TestCase
         $this->assertSame('2028-09-01', DB::table('i983_students')->where('case_id', $caseId)->value('opt_end'));
     }
 
+    public function test_the_student_must_replace_the_default_role_before_submitting(): void
+    {
+        $this->withoutVite();
+        Mail::fake();
+        $company = CompanyFixture::make('Acme People', 'acme-i983-role');
+        $this->actingAs($company->hr)->post('/i983', [
+            'candidate_name' => 'Riley Quinn',
+            'candidate_email' => 'riley.role@example.test',
+        ])->assertRedirect();
+        $link = (string) session('i983_link');
+        $caseId = (int) DB::table('i983_cases')->where('tenant_id', $company->id)->value('id');
+
+        $this->get($link)->assertOk()->assertInertia(fn (Assert $page) => $page->where('form.training.studentRole', ''));
+
+        $this->post($link, $this->student([
+            'email' => 'riley.role@example.test',
+            'student_role' => '',
+        ], true))->assertRedirect($link)->assertSessionHasErrors('student_role');
+        $this->assertSame('awaiting_student', DB::table('i983_cases')->where('id', $caseId)->value('status'));
+
+        $this->post($link, $this->student([
+            'email' => 'riley.role@example.test',
+            'student_role' => 'The student will complete supervised training in the employer\'s STEM work. The student will apply knowledge from the STEM degree, learn the tools and methods used on assigned projects, and develop practical skills in the field of study.',
+        ], true))->assertRedirect($link)->assertSessionHasErrors('student_role');
+
+        $this->post($link, $this->student([
+            'email' => 'riley.role@example.test',
+            'student_role' => 'Data analyst trainee',
+        ], true))->assertRedirect($link)->assertSessionHas('status');
+        $this->assertSame('Data analyst trainee', DB::table('i983_training_plans')->where('case_id', $caseId)->value('student_role'));
+        $this->get($link)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('form.locked', true)
+            ->where('form.training.studentRole', 'Data analyst trainee'));
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>

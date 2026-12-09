@@ -45,6 +45,7 @@ const fieldLabels: Record<string, string> = {
     home_city: 'City',
     home_state: 'State',
     home_zip: 'ZIP',
+    student_role: 'Student role',
     confirm_certification: 'Section 2 acknowledgment',
     confirm_name: 'Printed name confirmation',
     signature: 'Student signature',
@@ -89,6 +90,9 @@ function validate(data: StudentDraft, submit: boolean, signatureReady: boolean, 
             errors[field] = `Complete ${fieldLabels[field] ?? 'this field'} before submitting.`;
         }
     });
+    if (data.student_role.trim() === '') {
+        errors.student_role = 'Complete Student role before submitting.';
+    }
     if (data.prior_degree !== 'yes' && data.prior_degree !== 'no') {
         errors.prior_degree = 'Select whether this is based on a prior degree.';
     }

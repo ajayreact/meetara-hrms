@@ -887,7 +887,7 @@ class I983Cases
             'finalizedAt' => $this->finalizedOn($case),
             'correctionReason' => $correction['reason'] ?? '',
             'student' => $this->studentArray($student),
-            'training' => $this->presentTraining($training, $student, $employer),
+            'training' => $this->studentTraining($case, $training, $student, $employer),
             'employer' => $this->studentEmployer(),
             'employerCertification' => ['signed' => false, 'printedName' => '', 'title' => '', 'certifiedOn' => ''],
             'evaluation' => $case->student_submitted_at === null
@@ -978,6 +978,10 @@ class I983Cases
 
             if ($submit && $locked) {
                 throw ValidationException::withMessages(['student' => 'This information has already been submitted.']);
+            }
+
+            if ($submit && ! $locked) {
+                $this->assertStudentRole($current, $input);
             }
 
             if (! $locked) {
@@ -1949,6 +1953,63 @@ class I983Cases
     private function printedEmployerName(?object $employer): string
     {
         return trim((string) ($employer->legal_name ?? ''));
+    }
+
+    /**
+     * The student writes the role. An untouched company default is shown as an empty field.
+     *
+     * @return array<string, string>
+     */
+    private function studentTraining(object $case, ?object $training, ?object $student, ?object $employer): array
+    {
+        $values = $this->presentTraining($training, $student, $employer);
+
+        if ($this->sectionLocked($case)) {
+            return $values;
+        }
+
+        $role = trim((string) ($values['studentRole'] ?? ''));
+
+        if ($role === '' || $this->studentRoleIsDefault((int) $case->tenant_id, $role)) {
+            $values['studentRole'] = '';
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function assertStudentRole(object $case, array $input): void
+    {
+        if (! array_key_exists('student_role', $input)) {
+            return;
+        }
+
+        $role = trim((string) $input['student_role']);
+
+        if ($role === '' || $this->studentRoleIsDefault((int) $case->tenant_id, $role)) {
+            throw ValidationException::withMessages([
+                'student_role' => 'Complete Student role before submitting.',
+            ]);
+        }
+    }
+
+    private function studentRoleIsDefault(int $companyId, string $role): bool
+    {
+        $role = trim($role);
+
+        if ($role === '') {
+            return false;
+        }
+
+        $known = [trim(I983EmployerProfile::DEFAULT_STUDENT_ROLE)];
+
+        if ($companyId > 0) {
+            $known[] = trim($this->employerProfiles->trainingDefaults($companyId)['student_role']);
+        }
+
+        return in_array($role, array_values(array_filter($known, static fn (string $value): bool => $value !== '')), true);
     }
 
     /**

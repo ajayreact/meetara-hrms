@@ -576,13 +576,15 @@ export function StudentDocument({
                         )}
                         <Cell
                             label="Student role"
-                            hint={form.locked ? 'Locked after submission. Ask HR to request a correction.' : 'You and employer HR can complete this before you submit.'}
+                            hint={form.locked ? 'Locked after submission. Ask HR to request a correction.' : 'Required. You need to fill this before you submit.'}
                             error={error('student_role')}
                         >
                             <textarea
-                                className={area}
+                                className={`${area} ${error('student_role') ? 'border-rose-600 bg-rose-50' : ''}`}
                                 rows={4}
                                 readOnly={locked}
+                                aria-invalid={error('student_role') ? true : undefined}
+                                placeholder={locked ? undefined : 'Enter your student role'}
                                 value={data.student_role}
                                 onChange={(event) => setData('student_role', event.target.value)}
                             />
