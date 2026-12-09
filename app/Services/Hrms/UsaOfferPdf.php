@@ -30,7 +30,7 @@ class UsaOfferPdf
 
     private const SIGNATURE_MAX_HEIGHT = 28.0;
 
-    private const SIGNATURE_CLEARANCE = 26.0;
+    private const SIGNATURE_CLEARANCE = 10.0;
 
     private ?string $letterhead = null;
 
