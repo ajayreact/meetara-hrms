@@ -114,6 +114,11 @@ export default function I983Evaluation({ workspace, notice, ...evaluation }: Hrm
                     {form.errors.narrative && <p className="mt-2 text-sm text-rose-700">{form.errors.narrative}</p>}
                     {form.errors.form && <p className="mt-2 text-sm text-rose-700">{form.errors.form}</p>}
                     {form.errors.signature && <p className="mt-2 text-sm text-rose-700">{form.errors.signature}</p>}
+                    {Object.entries(form.errors)
+                        .filter(([key]) => !['date_from', 'date_to', 'narrative', 'form', 'signature'].includes(key))
+                        .map(([key, message]) => (
+                            <p key={key} className="mt-2 text-sm text-rose-700">{message}</p>
+                        ))}
                     <div className="mt-4 flex flex-wrap gap-3">
                         <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white" type="submit" disabled={form.processing}>Save evaluation</button>
                         <button className="rounded-xl bg-teal-800 px-4 py-2 text-sm font-medium text-white" type="button" disabled={form.processing} onClick={generate}>

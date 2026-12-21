@@ -192,7 +192,7 @@ class I983Pdf
             }
 
             if ($box['key'] === 'email' || $box['key'] === 'dso_email') {
-                if ($this->emailSize($measure, $text, $box['w']) === null) {
+                if ($this->fittedSize($measure, $text, $box['w']) === null) {
                     $errors[$box['key']] = $box['label'].' does not fit in its box on the official form. Shorten it.';
                 }
 
@@ -382,6 +382,12 @@ class I983Pdf
             return;
         }
 
+        if ($box['key'] === 'final_employer_name') {
+            $this->drawFinalEmployerName($pdf, $box, $text);
+
+            return;
+        }
+
         $lines = $this->wrap($pdf, $text, $box['w']);
         $max = max(1, (int) floor($box['h'] / 10));
 
@@ -451,15 +457,15 @@ class I983Pdf
     }
 
     /**
-     * Student and DSO emails stay on their official baselines and on one line.
-     * Helvetica drops from 8 points in half-point steps, down to 6 points,
-     * only when the address is wider than its field.
+     * The final-evaluation employer line is one underline from x=257.76 to x=414.24.
+     * The printed name and title stay on that line. Helvetica drops from 8 points
+     * in half-point steps, down to 6 points, only when the line is wider than the box.
      *
      * @param  array{key: string, label: string, page: int, x: float, y: float, w: float, h: float}  $box
      */
-    private function drawEmail(Fpdi $pdf, array $box, string $text): void
+    private function drawFinalEmployerName(Fpdi $pdf, array $box, string $text): void
     {
-        if ($this->emailSize($pdf, $text, $box['w']) === null) {
+        if ($this->fittedSize($pdf, $text, $box['w']) === null) {
             $pdf->SetFont('Helvetica', '', 8);
 
             throw ValidationException::withMessages([
@@ -471,7 +477,28 @@ class I983Pdf
         $pdf->SetFont('Helvetica', '', 8);
     }
 
-    private function emailSize(\FPDF $pdf, string $text, float $width): ?float
+    /**
+     * Student and DSO emails stay on their official baselines and on one line.
+     * Helvetica drops from 8 points in half-point steps, down to 6 points,
+     * only when the address is wider than its field.
+     *
+     * @param  array{key: string, label: string, page: int, x: float, y: float, w: float, h: float}  $box
+     */
+    private function drawEmail(Fpdi $pdf, array $box, string $text): void
+    {
+        if ($this->fittedSize($pdf, $text, $box['w']) === null) {
+            $pdf->SetFont('Helvetica', '', 8);
+
+            throw ValidationException::withMessages([
+                $box['key'] => $box['label'].' does not fit in its box on the official form. Shorten it.',
+            ]);
+        }
+
+        $pdf->Text($box['x'], $box['y'], $text);
+        $pdf->SetFont('Helvetica', '', 8);
+    }
+
+    private function fittedSize(\FPDF $pdf, string $text, float $width): ?float
     {
         $measure = new \FPDF('P', 'pt', [612, 792]);
         $size = 8.0;
@@ -808,7 +835,8 @@ class I983Pdf
      * Measured from the official Form I-983 (7/16) page 5 content stream.
      * Date underlines are y=337.80. The student signature line is y=137.88.
      * The student name and date lines are y=115.80. The employer signature line
-     * is y=99.60. The employer name and date lines are y=84.00.
+     * is y=99.60. The employer name underline is x=257.76 to x=414.24 at y=84.00.
+     * The employer date line is y=84.00.
      *
      * @param  array{date_from: string, date_to: string, narrative: string, student_name: string, student_date: string, employer_name: string, employer_date: string}  $fields
      * @return list<array{key: string, label: string, page: int, x: float, y: float, w: float, h: float, text: string}>
