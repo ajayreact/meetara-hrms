@@ -78,10 +78,6 @@ class I983Pdf
                 $this->drawLines($pdf, $this->compensationLines(trim((string) ($values['other_compensation'] ?? ''))), 236, [202.54, 220.30, 238.30, 256.30]);
             }
 
-            if ($page === 1) {
-                $this->drawPriorDegreeMark($pdf, $values['prior_degree'] ?? null);
-            }
-
             if ($page === 1 && $studentCertification !== null) {
                 $this->drawStudentCertification($pdf, $studentCertification);
             }
@@ -753,72 +749,6 @@ class I983Pdf
         }
 
         return $values;
-    }
-
-    /**
-     * Yes, true, and 1 draw a tick. No, false, and 0 draw a cross.
-     * A missing or unrecognized answer stays visibly unanswered.
-     */
-    private function priorDegreeState(mixed $value): string
-    {
-        if (is_string($value)) {
-            $value = strtolower(trim($value));
-        }
-
-        if ($value === null || $value === '') {
-            return 'unknown';
-        }
-
-        if (in_array($value, [true, 1, '1', 'yes', 'true'], true)) {
-            return 'yes';
-        }
-
-        if (in_array($value, [false, 0, '0', 'no', 'false'], true)) {
-            return 'no';
-        }
-
-        return 'unknown';
-    }
-
-    /**
-     * The official checkbox is the 10-point square at PDF user space
-     * (128.52, 471.48)–(138.48, 481.56). These strokes use FPDF's top origin
-     * and stay inside that square. Helvetica has no check or cross glyph.
-     */
-    private function drawPriorDegreeMark(Fpdi $pdf, mixed $value): void
-    {
-        $pdf->SetDrawColor(0, 0, 0);
-        $pdf->SetLineWidth(1.15);
-
-        match ($this->priorDegreeState($value)) {
-            'yes' => $this->drawPriorDegreeTick($pdf),
-            'no' => $this->drawPriorDegreeCross($pdf),
-            default => $this->drawPriorDegreeUnknown($pdf),
-        };
-
-        $pdf->SetLineWidth(0.567);
-        $pdf->SetFont('Helvetica', '', 8);
-    }
-
-    private function drawPriorDegreeTick(Fpdi $pdf): void
-    {
-        $pdf->Line(130.70, 315.30, 132.70, 318.10);
-        $pdf->Line(132.70, 318.10, 136.30, 312.80);
-    }
-
-    private function drawPriorDegreeCross(Fpdi $pdf): void
-    {
-        $pdf->Line(130.70, 312.70, 136.30, 318.30);
-        $pdf->Line(130.70, 318.30, 136.30, 312.70);
-    }
-
-    private function drawPriorDegreeUnknown(Fpdi $pdf): void
-    {
-        $pdf->SetFont('Helvetica', 'B', 7);
-        $mark = '?';
-        $left = 128.52;
-        $right = 138.48;
-        $pdf->Text($left + (($right - $left - $pdf->GetStringWidth($mark)) / 2), 318.08, $mark);
     }
 
     /**

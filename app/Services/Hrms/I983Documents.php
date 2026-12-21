@@ -597,7 +597,7 @@ class I983Documents
             'major_cip' => trim((string) ($student->major_cip ?? '')),
             'degree_level' => trim((string) ($student->degree_level ?? '')),
             'degree_awarded_on' => $this->printedDate($student->degree_awarded_on ?? null),
-            'prior_degree' => $student === null || $student->prior_degree === null ? '' : (in_array($student->prior_degree, [1, '1', true, 'yes'], true) ? 'yes' : 'no'),
+            'prior_degree' => '',
             'ead' => $this->reveal($student->ead_ciphertext ?? null),
             'employer_name' => trim((string) ($employer->legal_name ?? '')),
             ...$this->splitEmployerAddress($employer),

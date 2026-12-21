@@ -7,6 +7,7 @@ use App\Services\Hrms\I983Cases;
 use App\Services\Hrms\I983Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -144,52 +145,38 @@ class I983PdfTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_degree_labels_and_prior_degree_marks_follow_the_stored_answer(): void
+    public function test_degree_labels_print_and_prior_degree_checkbox_stays_blank(): void
     {
         $pdf = app(I983Pdf::class);
         $base = $this->values();
         $tick = '130.70 476.70 m 132.70 473.90 l S';
-        $tickStem = '132.70 473.90 m 136.30 479.20 l S';
         $cross = '130.70 479.30 m 136.30 473.70 l S';
-        $crossStem = '130.70 473.70 m 136.30 479.30 l S';
-        $unknown = '131.36 473.92 Td (?)';
+        $unknown = 'Td (?)';
 
         $master = $pdf->render([...$base, 'degree_level' => 'Master', 'prior_degree' => 'yes']);
         $this->assertStringContainsString("172.00 511.80 Td (Master's)", $master);
         $this->assertDoesNotMatchRegularExpression('/172\\.00 511\\.80 Td \\(Master\\)/', $master);
-        $this->assertStringContainsString($tick, $master);
-        $this->assertStringContainsString($tickStem, $master);
-        $this->assertStringNotContainsString($cross, $master);
+        $this->assertPriorDegreeBlank($master, $tick, $cross, $unknown);
 
         $bachelor = $pdf->render([...$base, 'degree_level' => "Bachelor's", 'prior_degree' => 'no']);
         $this->assertStringContainsString("172.00 511.80 Td (Bachelor's)", $bachelor);
-        $this->assertStringContainsString($cross, $bachelor);
-        $this->assertStringContainsString($crossStem, $bachelor);
-        $this->assertStringNotContainsString($tick, $bachelor);
+        $this->assertPriorDegreeBlank($bachelor, $tick, $cross, $unknown);
 
         $curly = $pdf->render([...$base, 'degree_level' => "Master\u{2019}s", 'prior_degree' => false]);
         $this->assertStringContainsString("172.00 511.80 Td (Master's)", $curly);
-        $this->assertStringContainsString($cross, $curly);
+        $this->assertPriorDegreeBlank($curly, $tick, $cross, $unknown);
 
         $associate = $pdf->render([...$base, 'degree_level' => 'Associate', 'prior_degree' => 0]);
         $this->assertStringContainsString("172.00 511.80 Td (Associate's)", $associate);
-        $this->assertStringContainsString($cross, $associate);
+        $this->assertPriorDegreeBlank($associate, $tick, $cross, $unknown);
 
         $doctorate = $pdf->render([...$base, 'degree_level' => 'Doctorate', 'prior_degree' => 'true']);
         $this->assertStringContainsString('172.00 511.80 Td (Doctorate)', $doctorate);
-        $this->assertStringContainsString($tick, $doctorate);
-        $this->assertStringNotContainsString($unknown, $doctorate);
+        $this->assertPriorDegreeBlank($doctorate, $tick, $cross, $unknown);
 
         $custom = $pdf->render([...$base, 'degree_level' => 'Ph.D.', 'prior_degree' => null]);
         $this->assertStringContainsString('172.00 511.80 Td (Ph.D.)', $custom);
-        $this->assertStringContainsString($unknown, $custom);
-        $this->assertStringNotContainsString($tick, $custom);
-        $this->assertStringNotContainsString($cross, $custom);
-
-        $blank = $pdf->render([...$base, 'degree_level' => 'Doctorate', 'prior_degree' => '']);
-        $this->assertStringContainsString($unknown, $blank);
-        $this->assertStringNotContainsString($tick, $blank);
-        $this->assertStringNotContainsString($cross, $blank);
+        $this->assertPriorDegreeBlank($custom, $tick, $cross, $unknown);
 
         $pdf->assertFits([...$base, 'degree_level' => 'Master'], 'student');
         $pdf->assertFits([...$base, 'degree_level' => "Bachelor's"], 'student');
@@ -205,16 +192,15 @@ class I983PdfTest extends TestCase
             'candidate_email' => 'riley.degree@example.test',
         ])->assertRedirect();
         $caseId = (int) DB::table('i983_cases')->where('tenant_id', $company->id)->value('id');
-        $this->post((string) session('i983_link'), $this->student(['prior_degree' => 'yes'], true))->assertRedirect();
+        $this->post((string) session('i983_link'), $this->student([], true))->assertRedirect();
 
         $this->assertSame('Master', DB::table('i983_students')->where('case_id', $caseId)->value('degree_level'));
-        $this->assertSame(1, (int) DB::table('i983_students')->where('case_id', $caseId)->value('prior_degree'));
+        $this->assertNull(DB::table('i983_students')->where('case_id', $caseId)->value('prior_degree'));
         $snapshot = Storage::disk('local')->get(
             (string) DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->value('file_path')
         );
         $this->assertStringContainsString("172.00 511.80 Td (Master's)", $snapshot);
-        $this->assertStringContainsString($tick, $snapshot);
-        $this->assertStringNotContainsString($cross, $snapshot);
+        $this->assertPriorDegreeBlank($snapshot, $tick, $cross, $unknown);
         $this->assertSame($officialHash, hash_file('sha256', $official));
     }
 
@@ -1156,7 +1142,7 @@ class I983PdfTest extends TestCase
 
     private function revealEmployerEin(mixed $ciphertext): string
     {
-        return \Illuminate\Support\Facades\Crypt::decryptString((string) $ciphertext);
+        return Crypt::decryptString((string) $ciphertext);
     }
 
     private function owner(CompanyFixture $company): User
@@ -1258,6 +1244,13 @@ class I983PdfTest extends TestCase
             'measures' => 'Reviewed project notes each month.',
             'remarks' => 'Sample remarks for the training plan.',
         ];
+    }
+
+    private function assertPriorDegreeBlank(string $pdf, string $tick, string $cross, string $unknown): void
+    {
+        $this->assertStringNotContainsString($tick, $pdf);
+        $this->assertStringNotContainsString($cross, $pdf);
+        $this->assertStringNotContainsString($unknown, $pdf);
     }
 
     /**

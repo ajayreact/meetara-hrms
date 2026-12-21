@@ -23,7 +23,6 @@ interface StudentInfo {
     majorCip: string;
     degreeLevel: string;
     degreeAwardedOn: string;
-    priorDegree: string;
     ead: string;
     homeStreet?: string;
     homeCity?: string;
@@ -361,7 +360,6 @@ export default function I983Show({ workspace, case: record, student, employer, t
         ['Qualifying major and CIP code', student.majorCip],
         ['Degree level', student.degreeLevel],
         ['Degree award date', student.degreeAwardedOn],
-        ['Based on a prior degree', student.priorDegree],
         ['Employment authorization number', student.ead],
         ['Work site street', student.homeStreet ?? ''],
         ['Work site city', student.homeCity ?? ''],

@@ -39,7 +39,6 @@ const fieldLabels: Record<string, string> = {
     major_cip: 'Qualifying major and CIP code',
     degree_level: 'Degree level',
     degree_awarded_on: 'Degree award date',
-    prior_degree: 'Prior degree',
     ead: 'Employment authorization number',
     home_street: 'Street where you will work',
     home_city: 'City',
@@ -92,9 +91,6 @@ function validate(data: StudentDraft, submit: boolean, signatureReady: boolean, 
     });
     if (data.student_role.trim() === '') {
         errors.student_role = 'Complete Student role before submitting.';
-    }
-    if (data.prior_degree !== 'yes' && data.prior_degree !== 'no') {
-        errors.prior_degree = 'Select whether this is based on a prior degree.';
     }
     if (remote) {
         (['home_street', 'home_city', 'home_state', 'home_zip'] as const).forEach((field) => {
@@ -166,7 +162,6 @@ export default function I983Submit({ token, form, notice }: { token: string; for
         major_cip: form.student.majorCip,
         degree_level: form.student.degreeLevel,
         degree_awarded_on: form.student.degreeAwardedOn,
-        prior_degree: form.student.priorDegree,
         ead: form.student.ead,
         home_street: form.student.homeStreet ?? '',
         home_city: form.student.homeCity ?? '',
@@ -236,7 +231,6 @@ export default function I983Submit({ token, form, notice }: { token: string; for
 
     const sectionOneComplete =
         requiredFields.every((field) => filled(String(page.data[field] ?? ''))) &&
-        (page.data.prior_degree === 'yes' || page.data.prior_degree === 'no') &&
         page.data.opt_end >= page.data.opt_start;
     const certificationComplete = form.locked && form.certification.latest !== null;
     const roleComplete = filled(page.data.student_role) || form.locked;

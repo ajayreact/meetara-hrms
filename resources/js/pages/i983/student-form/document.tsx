@@ -73,7 +73,6 @@ export interface StudentDraft {
     major_cip: string;
     degree_level: string;
     degree_awarded_on: string;
-    prior_degree: string;
     ead: string;
     home_street: string;
     home_city: string;
@@ -115,7 +114,6 @@ export interface StudentInfo {
     majorCip: string;
     degreeLevel: string;
     degreeAwardedOn: string;
-    priorDegree: string;
     ead: string;
     homeStreet: string;
     homeCity: string;
@@ -439,23 +437,6 @@ export function StudentDocument({
                                 />
                             </Cell>
                         </div>
-                        <Cell label="Based on prior degree?" hint="Student" error={error('prior_degree')}>
-                            <div className="mt-2 flex flex-wrap gap-4 text-sm">
-                                {['yes', 'no'].map((choice) => (
-                                    <label key={choice} className="flex min-h-11 items-center gap-2">
-                                        <input
-                                            type="radio"
-                                            name="prior_degree"
-                                            value={choice}
-                                            checked={data.prior_degree === choice}
-                                            disabled={locked}
-                                            onChange={() => setData('prior_degree', choice)}
-                                        />
-                                        {choice === 'yes' ? 'Yes' : 'No'}
-                                    </label>
-                                ))}
-                            </div>
-                        </Cell>
                         <Cell label="Employment authorization number" hint="Student" error={error('ead')}>
                             {text('ead')}
                         </Cell>

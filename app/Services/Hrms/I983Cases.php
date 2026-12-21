@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class I983Cases
 {
@@ -172,7 +173,7 @@ class I983Cases
                 $this->event($companyId, null, (int) $actor->id, 'hr', 'case_deleted', (string) $case->reference);
             });
         } catch (\Throwable $exception) {
-            if ($exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            if ($exception instanceof HttpExceptionInterface) {
                 throw $exception;
             }
 
@@ -1014,10 +1015,10 @@ class I983Cases
                     ]);
                 }
 
-                if (! $incoming instanceof \Illuminate\Http\UploadedFile) {
+                if (! $incoming instanceof UploadedFile) {
                     $incoming = $this->studentCertifications->draftUpload($current);
 
-                    if (! $incoming instanceof \Illuminate\Http\UploadedFile) {
+                    if (! $incoming instanceof UploadedFile) {
                         throw ValidationException::withMessages([
                             'signature' => 'Draw your signature before submitting. A typed name is not accepted.',
                         ]);
@@ -1072,7 +1073,7 @@ class I983Cases
     {
         $file = $input['signature'] ?? null;
 
-        if ($file instanceof \Illuminate\Http\UploadedFile && $file->isValid() && (int) $file->getSize() > 0) {
+        if ($file instanceof UploadedFile && $file->isValid() && (int) $file->getSize() > 0) {
             $this->studentCertifications->rememberDraft($case, $file);
 
             return;
@@ -1209,7 +1210,6 @@ class I983Cases
             'major_cip' => $this->limit($input['major_cip'] ?? null, 160),
             'degree_level' => $this->choice($input['degree_level'] ?? null, ['Bachelor', 'Master', 'Doctorate'], 'degree_level'),
             'degree_awarded_on' => $this->date($input['degree_awarded_on'] ?? null),
-            'prior_degree' => $this->yesNo($input['prior_degree'] ?? null),
             'ead' => $this->limit($input['ead'] ?? null, 20),
             ...$this->homeAddress($input, $submit && $this->caseIsRemote($case)),
         ];
@@ -1223,10 +1223,6 @@ class I983Cases
                 if ($values[$field] === null || $values[$field] === '') {
                     throw ValidationException::withMessages([$field => 'Complete this field before submitting.']);
                 }
-            }
-
-            if ($values['prior_degree'] === null) {
-                throw ValidationException::withMessages(['prior_degree' => 'Select whether this is based on a prior degree.']);
             }
         }
 
@@ -1385,7 +1381,6 @@ class I983Cases
             'majorCip' => (string) ($row->major_cip ?? ''),
             'degreeLevel' => (string) ($row->degree_level ?? ''),
             'degreeAwardedOn' => (string) ($row->degree_awarded_on ?? ''),
-            'priorDegree' => $row->prior_degree === null ? '' : ((bool) $row->prior_degree ? 'yes' : 'no'),
             'ead' => $this->reveal($row->ead_ciphertext ?? null),
             'homeStreet' => (string) ($row->home_street ?? ''),
             'homeCity' => (string) ($row->home_city ?? ''),
@@ -2179,7 +2174,6 @@ class I983Cases
             'major_cip' => $this->blank($student->major_cip ?? null),
             'degree_level' => $this->blank($student->degree_level ?? null),
             'degree_awarded_on' => $this->storedDate($student->degree_awarded_on ?? null),
-            'prior_degree' => $student->prior_degree === null ? null : ((bool) $student->prior_degree ? 'yes' : 'no'),
             'ead' => $this->blank($this->reveal($student->ead_ciphertext ?? null)),
             'home_street' => $this->blank($student->home_street ?? null),
             'home_city' => $this->blank($student->home_city ?? null),
@@ -2487,20 +2481,5 @@ class I983Cases
         }
 
         return $text;
-    }
-
-    private function yesNo(mixed $value): ?bool
-    {
-        $text = (string) $this->blank($value);
-
-        if ($text === '') {
-            return null;
-        }
-
-        if (! in_array($text, ['yes', 'no'], true)) {
-            throw ValidationException::withMessages(['prior_degree' => 'Select yes or no.']);
-        }
-
-        return $text === 'yes';
     }
 }
