@@ -21,6 +21,7 @@ interface EvaluationPage {
     suggestedTo: string;
     dateFrom: string;
     dateTo: string;
+    relievingDate: string;
     narrative: string;
     studentSigned: boolean;
     employerSigned: boolean;
@@ -49,6 +50,7 @@ export default function I983Evaluation({ workspace, notice, ...evaluation }: Hrm
     const form = useForm({
         date_from: evaluation.dateFrom,
         date_to: evaluation.dateTo,
+        relieving_date: evaluation.relievingDate,
         narrative: evaluation.narrative,
     });
     const suggestions = evaluation.suggestedFrom !== '' || evaluation.suggestedTo !== '';
@@ -67,6 +69,7 @@ export default function I983Evaluation({ workspace, notice, ...evaluation }: Hrm
         form.setData({
             date_from: evaluation.suggestedFrom !== '' ? evaluation.suggestedFrom : form.data.date_from,
             date_to: evaluation.suggestedTo !== '' ? evaluation.suggestedTo : form.data.date_to,
+            relieving_date: form.data.relieving_date,
             narrative: form.data.narrative,
         });
     }
@@ -95,7 +98,7 @@ export default function I983Evaluation({ workspace, notice, ...evaluation }: Hrm
                 <SectionCard title="Final evaluation">
                     <p className="text-sm text-slate-600">
                         Suggested from: {evaluation.suggestedFrom === '' ? 'Not recorded' : evaluation.suggestedFrom}. Suggested to: {evaluation.suggestedTo === '' ? 'Not recorded' : evaluation.suggestedTo}.
-                        Both dates are required, and each one must fall inside the stored STEM OPT period. Enter the relieving date as the To date.
+                        From and To are the evaluation range. Both dates are required, and each one must fall inside the stored STEM OPT period. Enter the relieving date. That date prints on the Date lines in the Final Evaluation section.
                     </p>
                     <button className="mt-3 rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium" type="button" disabled={!suggestions} onClick={useSuggested}>Use suggested dates</button>
                     <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -105,17 +108,21 @@ export default function I983Evaluation({ workspace, notice, ...evaluation }: Hrm
                         <label className="text-sm text-slate-700">To
                             <input className={control} type="date" value={form.data.date_to} onChange={(event) => form.setData('date_to', event.target.value)} />
                         </label>
+                        <label className="text-sm text-slate-700">Relieving date
+                            <input className={control} type="date" value={form.data.relieving_date} onChange={(event) => form.setData('relieving_date', event.target.value)} />
+                        </label>
                     </div>
                     <label className="mt-4 block text-sm text-slate-700">Final evaluation description
                         <textarea className={`${control} min-h-40`} value={form.data.narrative} onChange={(event) => form.setData('narrative', event.target.value)} />
                     </label>
                     {form.errors.date_from && <p className="mt-2 text-sm text-rose-700">{form.errors.date_from}</p>}
                     {form.errors.date_to && <p className="mt-2 text-sm text-rose-700">{form.errors.date_to}</p>}
+                    {form.errors.relieving_date && <p className="mt-2 text-sm text-rose-700">{form.errors.relieving_date}</p>}
                     {form.errors.narrative && <p className="mt-2 text-sm text-rose-700">{form.errors.narrative}</p>}
                     {form.errors.form && <p className="mt-2 text-sm text-rose-700">{form.errors.form}</p>}
                     {form.errors.signature && <p className="mt-2 text-sm text-rose-700">{form.errors.signature}</p>}
                     {Object.entries(form.errors)
-                        .filter(([key]) => !['date_from', 'date_to', 'narrative', 'form', 'signature'].includes(key))
+                        .filter(([key]) => !['date_from', 'date_to', 'relieving_date', 'narrative', 'form', 'signature'].includes(key))
                         .map(([key, message]) => (
                             <p key={key} className="mt-2 text-sm text-rose-700">{message}</p>
                         ))}
@@ -124,7 +131,7 @@ export default function I983Evaluation({ workspace, notice, ...evaluation }: Hrm
                         <button className="rounded-xl bg-teal-800 px-4 py-2 text-sm font-medium text-white" type="button" disabled={form.processing} onClick={generate}>
                             {evaluation.evaluationStored ? 'Generate evaluation PDF again' : 'Generate evaluation PDF'}
                         </button>
-                        {evaluation.narrative !== '' && evaluation.dateFrom !== '' && evaluation.dateTo !== '' && (
+                        {evaluation.narrative !== '' && evaluation.dateFrom !== '' && evaluation.dateTo !== '' && evaluation.relievingDate !== '' && (
                             <a className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium" href={route('hrms.i983.evaluation.preview', evaluation.caseId)} target="_blank" rel="noopener noreferrer">Preview evaluation PDF</a>
                         )}
                     </div>

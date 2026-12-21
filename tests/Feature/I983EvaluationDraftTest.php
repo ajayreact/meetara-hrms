@@ -90,11 +90,19 @@ class I983EvaluationDraftTest extends TestCase
             'date_from' => '2026-06-01',
             'date_to' => '2028-01-14',
             'narrative' => 'Completed the assigned projects.',
+        ])->assertSessionHasErrors('relieving_date');
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
+            'date_from' => '2026-06-01',
+            'date_to' => '2028-01-14',
+            'relieving_date' => '2028-01-20',
+            'narrative' => 'Completed the assigned projects.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $saved = DB::table('i983_evaluations')->where('case_id', $caseId)->where('kind', 'final')->first();
         $this->assertNotNull($saved);
         $this->assertSame('2026-06-01', substr((string) $saved->date_from, 0, 10));
         $this->assertSame('2028-01-14', substr((string) $saved->date_to, 0, 10));
+        $this->assertSame('2028-01-20', substr((string) $saved->student_signed_on, 0, 10));
+        $this->assertSame('2028-01-20', substr((string) $saved->employer_signed_on, 0, 10));
         $this->assertSame('Completed the assigned projects.', $saved->narrative);
         $this->assertSame('in_progress', $saved->status);
         $this->actingAs($other->hr)->get('/i983/'.$caseId.'/evaluation')->assertNotFound();
@@ -181,6 +189,7 @@ class I983EvaluationDraftTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-01-15',
             'date_to' => '2028-01-14',
+            'relieving_date' => '2028-01-14',
             'narrative' => 'Completed the assigned projects.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $saved = DB::table('i983_evaluations')->where('case_id', $caseId)->where('kind', 'final')->first();

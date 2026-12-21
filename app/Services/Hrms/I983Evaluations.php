@@ -53,13 +53,16 @@ class I983Evaluations
         $to = $this->optionalDate($input['date_to'] ?? null, 'date_to');
         $student = DB::table('i983_students')->where('tenant_id', $case->tenant_id)->where('case_id', $caseId)->first();
         $this->assertRange($from, $to, $this->iso($student->opt_start ?? null), $this->iso($student->opt_end ?? null));
+        $relieving = $this->relievingDate($input['relieving_date'] ?? null, (string) $from);
 
-        DB::transaction(function () use ($actor, $case, $caseId, $from, $to, $narrative): void {
+        DB::transaction(function () use ($actor, $case, $caseId, $from, $to, $relieving, $narrative): void {
             $row = $this->lockedRow((int) $case->tenant_id, $caseId);
             $now = now();
             $values = [
                 'date_from' => $from,
                 'date_to' => $to,
+                'student_signed_on' => $relieving,
+                'employer_signed_on' => $relieving,
                 'narrative' => $narrative,
                 'status' => $this->statusFromParts(
                     $from,
@@ -139,7 +142,7 @@ class I983Evaluations
 
         if ($payload === null) {
             throw ValidationException::withMessages([
-                'form' => 'Save the evaluation dates and description before previewing the PDF.',
+                'form' => 'Save the evaluation dates, relieving date, and description before previewing the PDF.',
             ]);
         }
 
@@ -165,10 +168,11 @@ class I983Evaluations
         $narrative = $row === null ? '' : trim((string) ($row->narrative ?? ''));
         $from = $row === null ? '' : $this->iso($row->date_from);
         $to = $row === null ? '' : $this->iso($row->date_to);
+        $relieving = $row === null ? '' : $this->iso($row->student_signed_on ?? null);
 
-        if ($narrative === '' || $from === '' || $to === '') {
+        if ($narrative === '' || $from === '' || $to === '' || $relieving === '') {
             throw ValidationException::withMessages([
-                'form' => 'Save the evaluation dates and description before generating the PDF.',
+                'form' => 'Save the evaluation dates, relieving date, and description before generating the PDF.',
             ]);
         }
 
@@ -199,7 +203,14 @@ class I983Evaluations
 
                 $copied = $this->copySignatures($case);
                 $created = [$copied['student_path'], $copied['employer_path']];
-                $signedOn = now()->copy()->timezone($this->certifications->timezoneFor((int) $case->tenant_id))->toDateString();
+                $signedOn = $this->iso($row->student_signed_on ?? null);
+
+                if ($signedOn === '') {
+                    throw ValidationException::withMessages([
+                        'relieving_date' => 'Enter the relieving date before generating the evaluation PDF.',
+                    ]);
+                }
+
                 $now = now();
                 DB::table('i983_evaluations')
                     ->where('id', $row->id)
@@ -362,6 +373,7 @@ class I983Evaluations
             'suggestedTo' => $optEnd,
             'dateFrom' => $dateFrom !== '' ? $dateFrom : $optStart,
             'dateTo' => $row === null ? '' : $this->iso($row->date_to),
+            'relievingDate' => $row === null ? '' : $this->iso($row->student_signed_on ?? null),
             'narrative' => $row === null ? '' : trim((string) ($row->narrative ?? '')),
             'studentSigned' => $row !== null && $this->filled($row->student_signature_path),
             'employerSigned' => $row !== null && $this->filled($row->employer_signature_path),
@@ -447,6 +459,25 @@ class I983Evaluations
         return $value;
     }
 
+    private function relievingDate(mixed $value, string $from): string
+    {
+        $date = $this->optionalDate($value, 'relieving_date');
+
+        if ($date === null) {
+            throw ValidationException::withMessages([
+                'relieving_date' => 'Enter the relieving date.',
+            ]);
+        }
+
+        if ($from !== '' && $date < $from) {
+            throw ValidationException::withMessages([
+                'relieving_date' => 'The relieving date cannot be earlier than the evaluation start.',
+            ]);
+        }
+
+        return $date;
+    }
+
     private function assertRange(?string $from, ?string $to, string $optStart, string $optEnd): void
     {
         if ($from === null || $to === null || $from === '' || $to === '') {
@@ -527,10 +558,13 @@ class I983Evaluations
         $narrative = trim((string) ($row->narrative ?? ''));
         $from = $this->iso($row->date_from ?? null);
         $to = $this->iso($row->date_to ?? null);
+        $relieving = $this->iso($row->student_signed_on ?? null);
 
-        if ($narrative === '' || $from === '' || $to === '') {
+        if ($narrative === '' || $from === '' || $to === '' || $relieving === '') {
             return null;
         }
+
+        $printedRelieving = Carbon::parse($relieving)->format('m-d-Y');
 
         if ($storedSignatures) {
             $studentName = trim((string) ($row->student_printed_name ?? ''));
@@ -543,8 +577,8 @@ class I983Evaluations
 
             $studentImage = Storage::disk('local')->path((string) $row->student_signature_path);
             $employerImage = Storage::disk('local')->path((string) $row->employer_signature_path);
-            $studentDate = Carbon::parse($row->student_signed_on)->format('m-d-Y');
-            $employerDate = Carbon::parse($row->employer_signed_on)->format('m-d-Y');
+            $studentDate = $printedRelieving;
+            $employerDate = $printedRelieving;
         } else {
             $student = $this->certifications->pdfPayload($case);
             $ready = $this->signatory->ready((int) $case->tenant_id);
@@ -560,9 +594,8 @@ class I983Evaluations
             $employerName = $ready['name'];
             $title = $ready['title'];
             $employerImage = $ready['path'];
-            $today = now()->copy()->timezone($this->certifications->timezoneFor((int) $case->tenant_id))->format('m-d-Y');
-            $studentDate = $today;
-            $employerDate = $today;
+            $studentDate = $printedRelieving;
+            $employerDate = $printedRelieving;
         }
 
         if (! is_file($studentImage) || ! is_file($employerImage)) {

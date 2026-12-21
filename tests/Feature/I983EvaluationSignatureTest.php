@@ -20,6 +20,7 @@ class I983EvaluationSignatureTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-01-14',
+            'relieving_date' => '2028-01-14',
             'narrative' => 'Completed the assigned software projects.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/document')->assertRedirect()->assertSessionHasNoErrors();

@@ -115,11 +115,13 @@ class I983EvaluationPdfTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-04-05',
+            'relieving_date' => '2028-04-10',
             'narrative' => 'Completed the assigned projects.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $preview = $this->actingAs($company->hr)->get('/i983/'.$caseId.'/evaluation/preview');
         $preview->assertOk();
         $this->assertStringContainsString('(Completed the assigned projects.)', $preview->getContent());
+        $this->assertStringContainsString('(04-10-2028)', $preview->getContent());
         $this->assertSame($finalBytes, Storage::disk('local')->get($final->file_path));
         $this->actingAs($company->lead)->get('/i983/'.$caseId.'/evaluation/preview')->assertForbidden();
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/document')->assertRedirect()->assertSessionHasNoErrors();
@@ -129,6 +131,8 @@ class I983EvaluationPdfTest extends TestCase
         $this->assertSame($finalBytes, Storage::disk('local')->get($final->file_path));
         $this->assertSame($studentBytes, Storage::disk('local')->get($student->file_path));
         $this->assertStringContainsString('(Completed the assigned projects.)', Storage::disk('local')->get($evaluation->file_path));
+        $this->assertStringContainsString('(04-10-2028)', Storage::disk('local')->get($evaluation->file_path));
+        $this->assertSame('2028-04-10', substr((string) DB::table('i983_evaluations')->where('case_id', $caseId)->value('student_signed_on'), 0, 10));
         $this->actingAs($company->hr)->get('/i983/'.$caseId)->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('evaluationStored', true)
             ->where('documents', fn (mixed $documents): bool => collect($documents)->pluck('kind')->all() === ['student_snapshot', 'hr_working', 'final_signed', 'evaluation_final'])
@@ -136,11 +140,13 @@ class I983EvaluationPdfTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-04-05',
+            'relieving_date' => '2028-04-10',
             'narrative' => 'Completed the assigned projects and documented the results.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/document', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-04-05',
+            'relieving_date' => '2028-04-10',
             'narrative' => 'Completed the assigned projects and documented the results.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $versions = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'evaluation_final')->orderBy('version')->get();
@@ -166,6 +172,7 @@ class I983EvaluationPdfTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-04-05',
+            'relieving_date' => '2028-04-10',
             'narrative' => 'Completed the assigned projects.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($company->hr)->get('/i983/'.$caseId.'/evaluation/preview')->assertOk();
@@ -188,6 +195,7 @@ class I983EvaluationPdfTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-04-05',
+            'relieving_date' => '2028-04-10',
             'narrative' => 'Completed the assigned projects.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($company->hr)->from('/i983/'.$caseId.'/evaluation')->post('/i983/'.$caseId.'/evaluation/document')
@@ -218,6 +226,7 @@ class I983EvaluationPdfTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-04-05',
+            'relieving_date' => '2028-04-10',
             'narrative' => 'Completed the assigned projects.',
         ])->assertRedirect();
         $this->post($link.'/evaluation', [

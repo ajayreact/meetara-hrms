@@ -79,7 +79,7 @@ class I983CaseController extends Controller
 
     public function storeEvaluation(Request $request, int $case): RedirectResponse
     {
-        $this->evaluations->storeSeparate($this->manager($request), $case, $request->only(['date_from', 'date_to', 'narrative']));
+        $this->evaluations->storeSeparate($this->manager($request), $case, $request->only(['date_from', 'date_to', 'relieving_date', 'narrative']));
 
         return back()->with('status', 'The evaluation PDF was stored. Earlier evaluation PDFs stay on file, and the final signed I-983 was not replaced.');
     }

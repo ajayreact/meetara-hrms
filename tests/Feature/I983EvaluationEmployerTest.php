@@ -35,6 +35,7 @@ class I983EvaluationEmployerTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2027-06-01',
+            'relieving_date' => '2027-06-01',
             'narrative' => 'Completed the assigned software projects.',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($company->lead)->post('/i983/'.$caseId.'/evaluation/document')->assertForbidden();
