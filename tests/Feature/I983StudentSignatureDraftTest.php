@@ -104,7 +104,7 @@ class I983StudentSignatureDraftTest extends TestCase
         $this->assertNotSame($draftBytes, $stored);
 
         $this->actingAs($company->hr)->get('/i983/'.$caseId.'/draft')->assertOk();
-        $this->post($link, $this->sectionOne([], true))->assertRedirect($link)->assertSessionHas('status', 'Section 1 and your Section 2 certification are saved. Section 1 and Student Role are locked. You can still update Goals and Objectives. Employer fields stay with HR. This was not sent to a school or agency.');
+        $this->post($link, $this->sectionOne([], true))->assertRedirect($link)->assertSessionHas('status', 'Your I-983 Form has been submitted. It is in review.');
         $this->assertSame('student_submitted', DB::table('i983_cases')->where('id', $caseId)->value('status'));
         $this->assertFalse(Storage::disk('local')->exists($draftPath));
         $certification = DB::table('i983_student_certifications')->where('case_id', $caseId)->first();

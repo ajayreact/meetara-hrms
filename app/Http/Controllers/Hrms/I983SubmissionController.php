@@ -44,7 +44,7 @@ class I983SubmissionController extends Controller
         }
 
         return $this->toCandidateForm($token)->with('status', $request->boolean('submit')
-            ? 'Section 1 and your Section 2 certification are saved. Section 1 and Student Role are locked. You can still update Goals and Objectives. Employer fields stay with HR. This was not sent to a school or agency.'
+            ? 'Your I-983 Form has been submitted. It is in review.'
             : 'Draft saved on this link. You can return with the same link until it expires.');
     }
 

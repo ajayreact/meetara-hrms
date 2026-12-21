@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { FormEvent, useEffect, useState } from 'react';
 import { pageForError, StudentDocument, StudentDraft, StudentFormView } from './student-form/document';
@@ -140,11 +141,13 @@ function stemOptEnd(start: string): string {
 
 export default function I983Submit({ token, form, notice }: { token: string; form: StudentFormView; notice?: string }) {
     const finalized = form.status === 'finalized';
+    const submitted = form.locked && !finalized;
     const serverErrors = usePage().props.errors as Record<string, string>;
     const [current, setCurrent] = useState(1);
     const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
     const [reviewing, setReviewing] = useState(false);
     const [cleared, setCleared] = useState(false);
+    const [submittedOpen, setSubmittedOpen] = useState(submitted);
     const page = useForm({
         surname: form.student.surname,
         given_name: form.student.givenName,
@@ -241,9 +244,15 @@ export default function I983Submit({ token, form, notice }: { token: string; for
     ];
     const banner = Object.values(localErrors)[0] || Object.values(studentServerErrors)[0] || '';
 
+    useEffect(() => {
+        if (submitted) {
+            setSubmittedOpen(true);
+        }
+    }, [submitted]);
+
     return (
         <>
-            <Head title={finalized ? `I-983 Finalized – ${form.reference}` : `I-983 ${form.reference}`} />
+            <Head title={finalized ? `I-983 Finalized – ${form.reference}` : submitted ? `I-983 Submitted – ${form.reference}` : `I-983 ${form.reference}`} />
             <main className="mx-auto max-w-5xl overflow-x-hidden px-3 py-6 sm:px-4 sm:py-8">
                 {finalized ? (
                     <section className="rounded-md border border-neutral-300 bg-white p-4">
@@ -287,26 +296,30 @@ export default function I983Submit({ token, form, notice }: { token: string; for
                             </a>
                         </div>
                     </section>
+                ) : submitted ? (
+                    <section className="rounded-md border border-neutral-300 bg-white p-4">
+                        <p className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">{form.reference}</p>
+                        <h1 className="mt-1 text-2xl font-semibold text-neutral-950">I-983 submitted</h1>
+                        <p className="mt-2 text-sm leading-6 text-neutral-600">
+                            Your I-983 Form has been submitted. It is in review. The filled form is no longer shown on this link.
+                        </p>
+                    </section>
                 ) : (
                     <div>
                         <h1 className="text-2xl font-semibold text-neutral-950">STEM OPT Form I-983</h1>
                         <p className="mt-2 max-w-3xl text-sm leading-6 text-neutral-600">
                             This link expires {form.expiresAt}. Save a draft and return with the same link. Review your information, then submit it to
-                            your employer. You cannot change employer details. After you submit, Section 1 and Student Role stay locked unless your
-                            employer reopens them.
+                            your employer. You cannot change employer details. After you submit, the form stays with your employer unless they ask for a
+                            correction.
                         </p>
-                        {form.locked && (
-                            <p className="mt-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-                                Submitted to your employer. This form cannot be submitted again unless the employer asks for a correction.
-                            </p>
-                        )}
                     </div>
                 )}
                 {form.correctionReason && (
                     <p className="mt-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-950">HR asked for a correction: {form.correctionReason}</p>
                 )}
-                {notice && <p className="mt-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</p>}
-                {banner && <p className="mt-4 rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800">{banner}</p>}
+                {notice && !submitted && <p className="mt-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</p>}
+                {banner && !submitted && !finalized && <p className="mt-4 rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800">{banner}</p>}
+                {!submitted && !finalized && (
                 <form onSubmit={(event) => send(event, false)}>
                     <input
                         className="hidden"
@@ -353,8 +366,7 @@ export default function I983Submit({ token, form, notice }: { token: string; for
                         progress={progress}
                         signatureUrl={signatureUrl}
                     />
-                    {!finalized && (
-                        <div className="mx-auto mt-4 flex max-w-[860px] flex-col gap-2 sm:flex-row">
+                    <div className="mx-auto mt-4 flex max-w-[860px] flex-col gap-2 sm:flex-row">
                             <button
                                 className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm"
                                 type="button"
@@ -381,7 +393,7 @@ export default function I983Submit({ token, form, notice }: { token: string; for
                             <button className="min-h-11 rounded-md border border-neutral-800 px-4 text-sm" type="submit" disabled={page.processing}>
                                 Save Draft
                             </button>
-                            {current === 3 && !form.locked && (
+                            {current === 3 && (
                                 <>
                                     <button
                                         className="min-h-11 rounded-md border border-neutral-800 px-4 text-sm"
@@ -411,11 +423,24 @@ export default function I983Submit({ token, form, notice }: { token: string; for
                                     </button>
                                 </>
                             )}
-                        </div>
-                    )}
+                    </div>
                 </form>
+                )}
                 {form.evaluation?.available && <StudentEvaluationPanel token={token} evaluation={form.evaluation} />}
             </main>
+            <Dialog open={submittedOpen} onOpenChange={setSubmittedOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Your I-983 Form has been submitted</DialogTitle>
+                        <DialogDescription>It is in review. You do not need to fill this form again unless your employer asks for a correction.</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <button className="rounded-md bg-neutral-950 px-4 py-2 text-sm font-medium text-white" type="button" onClick={() => setSubmittedOpen(false)}>
+                            OK
+                        </button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }
