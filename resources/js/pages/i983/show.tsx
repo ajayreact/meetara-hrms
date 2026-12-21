@@ -48,6 +48,7 @@ interface EmployerInfo {
     annualCompensation: string;
     otherCompensation: string;
     startDate: string;
+    offerReleaseDate: string;
     finalizedAt: string;
 }
 
@@ -232,6 +233,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
         annual_compensation: employer.annualCompensation,
         other_compensation: employer.otherCompensation,
         start_date: student.optStart.slice(0, 10),
+        offer_release_date: employer.offerReleaseDate.slice(0, 10),
         regenerate_final: '',
         confirm: '',
     });
@@ -335,6 +337,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
             [employerForm.data.annual_compensation, employer.annualCompensation],
             [employerForm.data.other_compensation, employer.otherCompensation],
             [employerForm.data.start_date, student.optStart.slice(0, 10)],
+            [employerForm.data.offer_release_date, employer.offerReleaseDate.slice(0, 10)],
         ];
 
         return pairs.some(([next, stored]) => next.trim() !== stored.trim());
@@ -557,7 +560,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                     <SectionCard title="3. Employer Information">
                         {addressLayout.length > 0 && <ul className="mb-3 space-y-1 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{addressLayout.map((message) => <li key={message}>{message}</li>)}</ul>}
                         <p className="text-sm text-slate-700">{employer.legalName || '—'} · {employer.city || '—'}, {employer.state || '—'} {employer.zip || ''}</p>
-                        <p className="mt-1 text-sm text-slate-600">EIN {employer.ein || '—'} · {employer.optHours || '—'} hours · starts {usDate(student.optStart) || '—'}</p>
+                        <p className="mt-1 text-sm text-slate-600">EIN {employer.ein || '—'} · {employer.optHours || '—'} hours · starts {usDate(student.optStart) || '—'} · offer letter {usDate(employer.offerReleaseDate) || '—'}</p>
                         <button className="mt-3 text-sm font-medium text-blue-700" type="button" onClick={() => setEditing('employer_information')}>Edit employer information</button>
                     </SectionCard>
                 )}
@@ -589,6 +592,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                             </label>
                             <label className="text-sm text-slate-700">Annual salary in U.S. dollars<input className={lockedControl} readOnly value={employerForm.data.annual_compensation} /><span className="mt-1 block text-xs text-slate-500">Hourly rate × OPT hours per week × 52. A $20 rate and 25 hours is $26,000. This amount is printed in Section 3.</span></label>
                             <label className="text-sm text-slate-700">Start Date of Employment<input className={lockedControl} readOnly value={usDate(student.optStart)} /><span className="mt-1 block text-xs text-slate-500">Printed from the STEM OPT From date in Section 1. Students are not asked for a separate employment start date.</span></label>
+                            <label className="text-sm text-slate-700">Offer letter release date<input className={control} type="date" value={employerForm.data.offer_release_date} onChange={(event) => employerForm.setData('offer_release_date', event.target.value)} /><span className="mt-1 block text-xs text-slate-500">Printed as the date on Section 2, Section 4, and Section 6 when the PDF is generated. Save this date before generating the PDF.</span></label>
                             <label className="text-sm text-slate-700 md:col-span-2">Other compensation<textarea className={control} rows={2} value={employerForm.data.other_compensation} onChange={(event) => employerForm.setData('other_compensation', event.target.value)} /></label>
                         </div>
                         {employerForm.errors.employer && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.employer}</p>}
@@ -601,6 +605,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                         {employerForm.errors.hourly_rate && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.hourly_rate}</p>}
                         {employerForm.errors.annual_compensation && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.annual_compensation}</p>}
                         {employerForm.errors.salary && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.salary}</p>}
+                        {employerForm.errors.offer_release_date && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.offer_release_date}</p>}
                         {employerForm.errors.regenerate_final && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.regenerate_final}</p>}
                         <button className="mt-3 rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white" type="submit" disabled={employerForm.processing}>Save employer information</button>
                     </SectionCard>
@@ -711,6 +716,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                             <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" checked={finalForm.data.confirm} onChange={(event) => finalForm.setData('confirm', event.target.checked)} /><span>I confirm this official is authorized to sign, and Section 1 through Section 6 are complete.</span></label>
                             {finalForm.errors.confirm && <p className="mt-2 text-sm text-rose-700">{finalForm.errors.confirm}</p>}
                             {finalForm.errors.form && <p className="mt-2 text-sm text-rose-700">{finalForm.errors.form}</p>}
+                            {finalForm.errors.offer_release_date && <p className="mt-2 text-sm text-rose-700">{finalForm.errors.offer_release_date}</p>}
                             {finalForm.errors.street && <p className="mt-2 text-sm text-rose-700">{finalForm.errors.street}</p>}
                             {finalForm.errors.suite && <p className="mt-2 text-sm text-rose-700">{finalForm.errors.suite}</p>}
                             {finalForm.errors.city && <p className="mt-2 text-sm text-rose-700">{finalForm.errors.city}</p>}

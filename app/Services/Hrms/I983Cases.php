@@ -411,7 +411,7 @@ class I983Cases
         $existing = DB::table('i983_employers')->where('case_id', $caseId)->first();
 
         if ($existing !== null) {
-            foreach (['opt_hours', 'hourly_rate', 'annual_compensation', 'salary_frequency', 'other_compensation', 'start_date', 'salary'] as $field) {
+            foreach (['opt_hours', 'hourly_rate', 'annual_compensation', 'salary_frequency', 'other_compensation', 'start_date', 'offer_release_date', 'salary'] as $field) {
                 if (! array_key_exists($field, $input)) {
                     $input[$field] = $existing->{$field};
                 }
@@ -459,6 +459,7 @@ class I983Cases
             'annual_compensation' => $values['annual_compensation'],
             'other_compensation' => $values['other_compensation'],
             'start_date' => $values['start_date'],
+            'offer_release_date' => $values['offer_release_date'],
             'finalized_at' => $finalize ? now() : ($keepFinalizedAt ? ($existing?->finalized_at ?? null) : null),
             'updated_by' => $actor->id,
             'updated_at' => now(),
@@ -574,7 +575,7 @@ class I983Cases
         $existing = ($lock ? $existingQuery->lockForUpdate() : $existingQuery)->first();
 
         if ($existing !== null) {
-            foreach (['opt_hours', 'hourly_rate', 'annual_compensation', 'salary_frequency', 'other_compensation', 'start_date', 'salary'] as $field) {
+            foreach (['opt_hours', 'hourly_rate', 'annual_compensation', 'salary_frequency', 'other_compensation', 'start_date', 'offer_release_date', 'salary'] as $field) {
                 if (! array_key_exists($field, $input)) {
                     $input[$field] = $existing->{$field};
                 }
@@ -666,6 +667,7 @@ class I983Cases
             'annual_compensation' => $existing->annual_compensation === null ? null : number_format((float) $existing->annual_compensation, 2, '.', ''),
             'other_compensation' => $this->blank($existing->other_compensation),
             'start_date' => $existing->start_date === null ? null : substr((string) $existing->start_date, 0, 10),
+            'offer_release_date' => $existing->offer_release_date === null ? null : substr((string) $existing->offer_release_date, 0, 10),
         ];
 
         foreach ($current as $field => $stored) {
@@ -702,7 +704,7 @@ class I983Cases
             return;
         }
 
-        unset($values['start_date'], $values['other_compensation'], $values['salary']);
+        unset($values['start_date'], $values['offer_release_date'], $values['other_compensation'], $values['salary']);
 
         if (! $includeCompensation || $values['opt_hours'] === null || $values['hourly_rate'] === null) {
             unset($values['opt_hours'], $values['hourly_rate'], $values['salary_frequency'], $values['annual_compensation']);
@@ -1602,6 +1604,7 @@ class I983Cases
             'annual_compensation' => $annual,
             'other_compensation' => $this->limit($input['other_compensation'] ?? null, 1000),
             'start_date' => $this->date($input['start_date'] ?? null),
+            'offer_release_date' => $this->offerReleaseDate($input['offer_release_date'] ?? null),
         ];
     }
 
@@ -1742,6 +1745,7 @@ class I983Cases
             ...$this->displayedCompensation($row),
             'otherCompensation' => (string) ($row->other_compensation ?? ''),
             'startDate' => (string) ($row->start_date ?? ''),
+            'offerReleaseDate' => (string) ($this->storedDate($row->offer_release_date ?? null) ?? ''),
             'finalizedAt' => $row->finalized_at === null ? '' : substr((string) $row->finalized_at, 0, 16),
         ];
     }
@@ -2074,6 +2078,7 @@ class I983Cases
             'OPT hours per week' => $employer->opt_hours ?? null,
             'Compensation' => $employer->salary ?? $employer->annual_compensation ?? null,
             'Employment start date' => $this->storedDate($student->opt_start ?? null),
+            'Offer letter release date' => $this->storedDate($employer->offer_release_date ?? null),
             'Student role' => $filled['student_role'] ?? null,
             'Training site name' => $filled['site_name'] ?? null,
             'Training site address' => $filled['site_address'] ?? null,
@@ -2753,6 +2758,27 @@ class I983Cases
 
         if (! filter_var($text, FILTER_VALIDATE_EMAIL)) {
             throw ValidationException::withMessages([$field => 'Enter a valid email address.']);
+        }
+
+        return $text;
+    }
+
+    private function offerReleaseDate(mixed $value): ?string
+    {
+        $text = $this->blank($value);
+
+        if ($text === null) {
+            return null;
+        }
+
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $text)) {
+            throw ValidationException::withMessages(['offer_release_date' => 'Enter the offer letter release date.']);
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $text);
+
+        if ($parsed === false || $parsed->format('Y-m-d') !== $text) {
+            throw ValidationException::withMessages(['offer_release_date' => 'Enter the offer letter release date.']);
         }
 
         return $text;

@@ -122,6 +122,7 @@ class I983EvaluationEmployerTest extends TestCase
             'salary_frequency' => 'year',
             'other_compensation' => 'None',
             'start_date' => '2026-04-06',
+            'offer_release_date' => now()->toDateString(),
         ])->assertRedirect();
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/training', [
             'student_name' => 'Quinn, Riley',

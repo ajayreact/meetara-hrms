@@ -188,15 +188,16 @@ class I983Documents
         }
 
         $this->assertCurrent($case, (string) $working->created_at);
+        $printedDate = $this->requireOfferReleaseDate($case);
         $signature = [
             'image' => $imagePath,
             'name_title' => $name.', '.$title,
-            'date' => now()->format('m-d-Y'),
+            'date' => $printedDate['printed'],
             'organization' => $organization,
         ];
         $this->assertRemoteSite($case);
         $values = $this->values((int) $case->id);
-        $studentCertification = $this->studentCertification($case);
+        $studentCertification = $this->studentCertification($case, true);
         $this->pdf->assertFits($values, 'working');
         $this->pdf->assertSignatureFits($signature);
         $bytes = $this->pdf->render($values, $signature, $studentCertification);
@@ -208,7 +209,7 @@ class I983Documents
         $certification = [
             'printed_name' => $name,
             'title' => $title,
-            'certified_on' => now()->toDateString(),
+            'certified_on' => $printedDate['stored'],
             'signature_path' => $copy,
             'acknowledged' => true,
             'updated_at' => now(),
@@ -405,7 +406,7 @@ class I983Documents
             }
         }
 
-        $studentCertification = $this->studentCertification($case);
+        $studentCertification = $this->studentCertification($case, $mode === 'working');
         $signature = $mode === 'working' ? $this->employerSignature($case) : null;
         $this->pdf->assertFits($values, $mode);
 
@@ -419,15 +420,70 @@ class I983Documents
     /**
      * @return array{image: string, printed_name: string, date: string}|null
      */
-    private function studentCertification(object $case): ?array
+    private function studentCertification(object $case, bool $requireOfferDate = false): ?array
     {
         $certification = $this->studentCertifications->pdfPayload($case);
+        $offerDate = $requireOfferDate
+            ? $this->requireOfferReleaseDate($case)['printed']
+            : $this->offerReleasePrintDate($case);
+
+        if ($certification !== null && $offerDate !== null) {
+            $certification['date'] = $offerDate;
+        }
 
         if ($certification !== null) {
             $this->pdf->assertStudentCertificationFits($certification);
         }
 
         return $certification;
+    }
+
+    /**
+     * @return array{stored: string, printed: string}
+     */
+    private function requireOfferReleaseDate(object $case): array
+    {
+        $stored = $this->offerReleaseStoredDate($case);
+
+        if ($stored === null) {
+            throw ValidationException::withMessages([
+                'offer_release_date' => 'Enter the offer letter release date in Employer Information. That date is printed on Sections 2, 4, and 6.',
+            ]);
+        }
+
+        return [
+            'stored' => $stored,
+            'printed' => $this->printDate($stored),
+        ];
+    }
+
+    private function offerReleasePrintDate(object $case): ?string
+    {
+        $stored = $this->offerReleaseStoredDate($case);
+
+        return $stored === null ? null : $this->printDate($stored);
+    }
+
+    private function offerReleaseStoredDate(object $case): ?string
+    {
+        if (! Schema::hasColumn('i983_employers', 'offer_release_date')) {
+            return null;
+        }
+
+        $stored = DB::table('i983_employers')->where('case_id', $case->id)->value('offer_release_date');
+
+        if ($stored === null || $stored === '') {
+            return null;
+        }
+
+        $text = $stored instanceof \DateTimeInterface ? $stored->format('Y-m-d') : substr((string) $stored, 0, 10);
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $text) === 1 ? $text : null;
+    }
+
+    private function printDate(string $stored): string
+    {
+        return substr($stored, 5, 2).'-'.substr($stored, 8, 2).'-'.substr($stored, 0, 4);
     }
 
     private function persist(object $case, string $kind, string $bytes, ?int $actorId, ?int $sourceId, string $action): int
@@ -659,7 +715,7 @@ class I983Documents
         return [
             'image' => $profile['path'],
             'name_title' => $profile['name'].', '.$profile['title'],
-            'date' => now()->format('m-d-Y'),
+            'date' => $this->requireOfferReleaseDate($case)['printed'],
             'organization' => $organization,
         ];
     }

@@ -1511,6 +1511,7 @@ class HrmsSchema
                 $table->decimal('annual_compensation', 12, 2)->nullable();
                 $table->text('other_compensation')->nullable();
                 $table->date('start_date')->nullable();
+                $table->date('offer_release_date')->nullable();
                 $table->timestamp('finalized_at')->nullable();
                 $table->unsignedBigInteger('updated_by')->nullable();
                 $table->timestamps();

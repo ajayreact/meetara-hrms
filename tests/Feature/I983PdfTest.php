@@ -424,6 +424,7 @@ class I983PdfTest extends TestCase
         DB::table('i983_employers')->where('case_id', $caseId)->update([
             'start_date' => '2026-06-15',
             'other_compensation' => 'Transit stipend only',
+            'offer_release_date' => now()->toDateString(),
         ]);
         $role = 'Student data analyst trainee for the submitted copy.';
         $goals = 'Practice one reviewed student workflow and keep the employer section blank.';
@@ -1219,6 +1220,7 @@ class I983PdfTest extends TestCase
             'salary_frequency' => 'year',
             'other_compensation' => 'None',
             'start_date' => '2026-04-06',
+            'offer_release_date' => now()->toDateString(),
         ];
     }
 

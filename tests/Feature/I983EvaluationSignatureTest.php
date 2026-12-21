@@ -99,6 +99,7 @@ class I983EvaluationSignatureTest extends TestCase
             'salary_frequency' => 'year',
             'other_compensation' => 'None',
             'start_date' => '2026-01-15',
+            'offer_release_date' => now()->toDateString(),
         ])->assertRedirect();
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/training', [
             'student_name' => 'Patel, Mina',

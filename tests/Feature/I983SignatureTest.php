@@ -138,7 +138,7 @@ class I983SignatureTest extends TestCase
         $this->assertSame((int) $working->id, (int) $signed->source_document_id);
         $this->assertSame(5, preg_match_all('/\/Type\s*\/Page(?!s)/', $signedBytes));
         $this->assertStringContainsString('144.00 173.90 Td (Quinn, Riley)', $signedBytes);
-        $this->assertStringContainsString('491.00 173.90 Td ('.$studentDate.')', $signedBytes);
+        $this->assertStringContainsString('491.00 173.90 Td ('.now()->format('m-d-Y').')', $signedBytes);
         $this->assertStringContainsString('320.00 97.80 Td (Priya Shah, HR Manager)', $signedBytes);
         $this->assertStringContainsString('126.00 73.80 Td ('.now()->format('m-d-Y').')', $signedBytes);
         $this->assertStringContainsString('372.00 73.80 Td (Acme People LLC)', $signedBytes);
@@ -305,7 +305,7 @@ class I983SignatureTest extends TestCase
             $workingBytes = Storage::disk('local')->get($working->file_path);
             $this->assertSame(5, preg_match_all('/\/Type\s*\/Page(?!s)/', $workingBytes));
             $this->assertStringContainsString('144.00 173.90 Td (Quinn, Riley Morgan)', $workingBytes);
-            $this->assertStringContainsString('491.00 173.90 Td (11-03-2026)', $workingBytes);
+            $this->assertStringContainsString('491.00 173.90 Td (11-04-2026)', $workingBytes);
             $this->assertStringContainsString('320.00 97.80 Td (Priya Shah, HR Manager)', $workingBytes);
             $this->assertStringContainsString('320.00 451.80 Td (Priya Shah, HR Manager)', $workingBytes);
 
@@ -318,7 +318,7 @@ class I983SignatureTest extends TestCase
             $signedBytes = Storage::disk('local')->get($signed->file_path);
             $this->assertSame(5, preg_match_all('/\/Type\s*\/Page(?!s)/', $signedBytes));
             $this->assertStringContainsString('144.00 173.90 Td (Quinn, Riley Morgan)', $signedBytes);
-            $this->assertStringContainsString('491.00 173.90 Td (11-03-2026)', $signedBytes);
+            $this->assertStringContainsString('491.00 173.90 Td (11-04-2026)', $signedBytes);
             $this->assertStringContainsString('320.00 97.80 Td (Priya Shah, HR Manager)', $signedBytes);
             $this->assertStringContainsString('126.00 73.80 Td ('.now()->format('m-d-Y').')', $signedBytes);
             $this->assertStringContainsString('372.00 73.80 Td (Acme People LLC)', $signedBytes);
@@ -438,6 +438,7 @@ class I983SignatureTest extends TestCase
             'salary_frequency' => 'year',
             'other_compensation' => 'None',
             'start_date' => '2026-04-06',
+            'offer_release_date' => now()->toDateString(),
         ];
     }
 

@@ -65,6 +65,7 @@ class I983FormMappingTest extends TestCase
             'annual_compensation' => '52000',
             'other_compensation' => 'Health coverage',
             'start_date' => '2026-04-06',
+            'offer_release_date' => now()->toDateString(),
         ])->assertRedirect();
         $employer = DB::table('i983_employers')->where('case_id', $caseId)->first();
         $this->assertSame('25.00', number_format((float) $employer->hourly_rate, 2, '.', ''));
@@ -114,6 +115,21 @@ class I983FormMappingTest extends TestCase
         $this->assertStringContainsString('372.00 73.80 Td (Acme People LLC)', $workingBytes);
         $this->assertStringContainsString('320.00 451.80 Td (Priya Shah, HR Manager)', $workingBytes);
         $this->assertStringContainsString('126.00 433.80 Td ('.now()->format('m-d-Y').')', $workingBytes);
+        $this->assertStringContainsString('491.00 173.90 Td ('.now()->format('m-d-Y').')', $workingBytes);
+
+        DB::table('i983_employers')->where('case_id', $caseId)->update(['offer_release_date' => '2026-03-15']);
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/documents/working')->assertRedirect();
+        $dated = Storage::disk('local')->get(
+            (string) DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'hr_working')->orderByDesc('id')->value('file_path')
+        );
+        $this->assertStringContainsString('491.00 173.90 Td (03-15-2026)', $dated);
+        $this->assertStringContainsString('126.00 73.80 Td (03-15-2026)', $dated);
+        $this->assertStringContainsString('126.00 433.80 Td (03-15-2026)', $dated);
+        $this->assertStringNotContainsString('491.00 173.90 Td ('.now()->format('m-d-Y').')', $dated);
+        $extra = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'hr_working')->orderByDesc('id')->first();
+        Storage::disk('local')->delete($extra->file_path);
+        DB::table('i983_documents')->where('id', $extra->id)->delete();
+        DB::table('i983_employers')->where('case_id', $caseId)->update(['offer_release_date' => now()->toDateString()]);
         $this->assertStringNotContainsString('100 Sample Street', $workingBytes);
         $this->assertSame($snapshotBytes, Storage::disk('local')->get($snapshot->file_path));
 
