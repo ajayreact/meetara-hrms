@@ -270,6 +270,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/i983/{case}/employer', [I983CaseController::class, 'saveEmployer'])->whereNumber('case')->name('hrms.i983.employer');
     Route::post('/i983/{case}/employer/finalize', [I983CaseController::class, 'finalizeEmployer'])->whereNumber('case')->name('hrms.i983.employer.finalize');
     Route::post('/i983/{case}/training', [I983CaseController::class, 'saveTraining'])->whereNumber('case')->name('hrms.i983.training');
+    Route::post('/i983/{case}/student', [I983CaseController::class, 'saveStudent'])->whereNumber('case')->name('hrms.i983.student');
     Route::post('/i983/{case}/correction', [I983CaseController::class, 'requestCorrection'])->whereNumber('case')->name('hrms.i983.correction');
     Route::post('/i983/signature', [I983CaseController::class, 'saveSignatory'])->name('hrms.i983.signature.save');
     Route::get('/i983/signature', [I983CaseController::class, 'showSignatory'])->name('hrms.i983.signature.show');

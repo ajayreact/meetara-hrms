@@ -107,8 +107,15 @@ const documentLabels: Record<string, string> = {
     student_snapshot: 'Student-submitted Version',
     hr_working: 'HR Working Version',
     final_signed: 'Final Signed Version',
+    evaluation_final: 'Final Evaluation',
 };
 const lockedControl = `${control} bg-slate-50 text-slate-700`;
+
+function usDate(value: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+
+    return match ? `${match[2]}-${match[3]}-${match[1]}` : '';
+}
 
 function derivedAnnual(hours: string, rate: string, current: string): string {
     if (hours.trim() === '' && rate.trim() === '') {
@@ -188,7 +195,7 @@ interface Workflow {
     steps: Array<{ key: string; label: string; state: 'complete' | 'current' | 'pending' }>;
 }
 
-export default function I983Show({ workspace, case: record, student, employer, training, link, linkUrl, revisions = [], correction = null, documents = [], signatory = { name: '', title: '', hasImage: false }, canSign = false, canPreviewDraft = false, studentCertification = { latest: null, history: [] }, workflow = { stage: 'student_submission', label: 'Student Submission', canGenerateFinal: false, blockers: [], steps: [] }, addressLayout = [], notice }: HrmsPageProps & {
+export default function I983Show({ workspace, case: record, student, employer, training, link, linkUrl, revisions = [], correction = null, documents = [], signatory = { name: '', title: '', hasImage: false }, canSign = false, canPreviewDraft = false, canEnterEvaluation = false, evaluationStored = false, studentCertification = { latest: null, history: [] }, workflow = { stage: 'student_submission', label: 'Student Submission', canGenerateFinal: false, blockers: [], steps: [] }, addressLayout = [], notice }: HrmsPageProps & {
     case: { id: number; reference: string; candidateName: string; candidateEmail: string; status: string; submittedAt: string };
     student: StudentInfo;
     employer: EmployerInfo;
@@ -201,6 +208,8 @@ export default function I983Show({ workspace, case: record, student, employer, t
     signatory?: Signatory;
     canSign?: boolean;
     canPreviewDraft?: boolean;
+    canEnterEvaluation?: boolean;
+    evaluationStored?: boolean;
     studentCertification?: StudentCertification;
     workflow?: Workflow;
     addressLayout?: string[];
@@ -222,7 +231,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
         salary_frequency: employer.salaryFrequency || 'year',
         annual_compensation: employer.annualCompensation,
         other_compensation: employer.otherCompensation,
-        start_date: employer.startDate,
+        start_date: student.optStart.slice(0, 10),
         regenerate_final: '',
         confirm: '',
     });
@@ -242,6 +251,32 @@ export default function I983Show({ workspace, case: record, student, employer, t
         measures: training.measures,
         remarks: training.remarks,
     });
+    const studentForm = useForm({
+        surname: student.surname,
+        given_name: student.givenName,
+        middle_name: student.middleName,
+        email: student.email,
+        school_recommending: student.schoolRecommending,
+        school_degree: student.schoolDegree,
+        sevis_school_code: student.sevisSchoolCode,
+        dso_name: student.dsoName,
+        dso_email: student.dsoEmail,
+        dso_phone: student.dsoPhone,
+        sevis_id: student.sevisId,
+        opt_start: student.optStart.slice(0, 10),
+        opt_end: student.optEnd.slice(0, 10),
+        major_cip: student.majorCip,
+        degree_level: student.degreeLevel,
+        degree_awarded_on: student.degreeAwardedOn.slice(0, 10),
+        ead: student.ead,
+        home_street: student.homeStreet ?? '',
+        home_city: student.homeCity ?? '',
+        home_state: student.homeState ?? '',
+        home_zip: student.homeZip ?? '',
+        student_role: training.studentRole,
+        regenerate_final: '',
+        confirm: '',
+    });
     const correctionForm = useForm({ reason: '' });
     const signatureForm = useForm<{ signatory_name: string; signatory_title: string; signature: File | null }>({
         signatory_name: signatory.name,
@@ -251,6 +286,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
     const finalForm = useForm({ confirm: false });
     const [editing, setEditing] = useState<string | null>(null);
     const [regenerateOpen, setRegenerateOpen] = useState(false);
+    const [studentRegenerateOpen, setStudentRegenerateOpen] = useState(false);
     const hasFinal = record.status === 'finalized' || documents.some((document) => document.kind === 'final_signed');
 
     useEffect(() => {
@@ -275,6 +311,12 @@ export default function I983Show({ workspace, case: record, student, employer, t
         }
     }, [employerForm.errors.regenerate_final]);
 
+    useEffect(() => {
+        if (studentForm.errors.regenerate_final) {
+            setStudentRegenerateOpen(true);
+        }
+    }, [studentForm.errors.regenerate_final]);
+
     function employerSectionChanged(): boolean {
         const pairs: Array<[string, string]> = [
             [employerForm.data.legal_name, employer.legalName],
@@ -292,7 +334,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
             [employerForm.data.salary_frequency, employer.salaryFrequency || 'year'],
             [employerForm.data.annual_compensation, employer.annualCompensation],
             [employerForm.data.other_compensation, employer.otherCompensation],
-            [employerForm.data.start_date, employer.startDate],
+            [employerForm.data.start_date, student.optStart.slice(0, 10)],
         ];
 
         return pairs.some(([next, stored]) => next.trim() !== stored.trim());
@@ -329,6 +371,58 @@ export default function I983Show({ workspace, case: record, student, employer, t
         });
     }
 
+    function studentSectionChanged(): boolean {
+        const pairs: Array<[string, string]> = [
+            [studentForm.data.surname, student.surname],
+            [studentForm.data.given_name, student.givenName],
+            [studentForm.data.middle_name, student.middleName],
+            [studentForm.data.email, student.email],
+            [studentForm.data.school_recommending, student.schoolRecommending],
+            [studentForm.data.school_degree, student.schoolDegree],
+            [studentForm.data.sevis_school_code, student.sevisSchoolCode],
+            [studentForm.data.dso_name, student.dsoName],
+            [studentForm.data.dso_email, student.dsoEmail],
+            [studentForm.data.dso_phone, student.dsoPhone],
+            [studentForm.data.sevis_id, student.sevisId],
+            [studentForm.data.opt_start, student.optStart.slice(0, 10)],
+            [studentForm.data.opt_end, student.optEnd.slice(0, 10)],
+            [studentForm.data.major_cip, student.majorCip],
+            [studentForm.data.degree_level, student.degreeLevel],
+            [studentForm.data.degree_awarded_on, student.degreeAwardedOn.slice(0, 10)],
+            [studentForm.data.ead, student.ead],
+            [studentForm.data.home_street, student.homeStreet ?? ''],
+            [studentForm.data.home_city, student.homeCity ?? ''],
+            [studentForm.data.home_state, student.homeState ?? ''],
+            [studentForm.data.home_zip, student.homeZip ?? ''],
+            [studentForm.data.student_role, training.studentRole],
+        ];
+
+        return pairs.some(([next, stored]) => next.trim() !== stored.trim());
+    }
+
+    function saveStudent(event: FormEvent) {
+        event.preventDefault();
+
+        if (hasFinal && studentSectionChanged()) {
+            setStudentRegenerateOpen(true);
+            return;
+        }
+
+        studentForm.post(route('hrms.i983.student', record.id));
+    }
+
+    function confirmStudentRegenerate() {
+        studentForm.transform((data) => ({ ...data, regenerate_final: '1', confirm: '1' }));
+        studentForm.post(route('hrms.i983.student', record.id), {
+            onFinish: () => studentForm.transform((data) => ({ ...data, regenerate_final: '', confirm: '' })),
+            onSuccess: () => setStudentRegenerateOpen(false),
+        });
+    }
+
+    function generateStudentPdf() {
+        studentForm.post(route('hrms.i983.documents.student', record.id));
+    }
+
     function requestCorrection(event: FormEvent) {
         event.preventDefault();
         correctionForm.post(route('hrms.i983.correction', record.id));
@@ -343,29 +437,6 @@ export default function I983Show({ workspace, case: record, student, employer, t
         event.preventDefault();
         finalForm.post(route('hrms.i983.final', record.id));
     }
-
-    const facts = [
-        ['Surname', student.surname],
-        ['Given name', student.givenName],
-        ['Middle name', student.middleName],
-        ['Email', student.email],
-        ['School recommending STEM OPT', student.schoolRecommending],
-        ['School where STEM degree was earned', student.schoolDegree],
-        ['SEVIS school code', student.sevisSchoolCode],
-        ['DSO name', student.dsoName],
-        ['DSO email', student.dsoEmail],
-        ['DSO phone', student.dsoPhone],
-        ['Student SEVIS ID', student.sevisId],
-        ['STEM OPT requested period', student.optStart && student.optEnd ? `${student.optStart} to ${student.optEnd}` : ''],
-        ['Qualifying major and CIP code', student.majorCip],
-        ['Degree level', student.degreeLevel],
-        ['Degree award date', student.degreeAwardedOn],
-        ['Employment authorization number', student.ead],
-        ['Work site street', student.homeStreet ?? ''],
-        ['Work site city', student.homeCity ?? ''],
-        ['Work site state', student.homeState ?? ''],
-        ['Work site ZIP', student.homeZip ?? ''],
-    ];
 
     function presentation(key: string): 'form' | 'summary' | 'later' {
         if (editing === key) {
@@ -414,38 +485,64 @@ export default function I983Show({ workspace, case: record, student, employer, t
                     <p className="mt-1 text-sm text-slate-500">This case is open. The student link is in the next step.</p>
                 </SectionCard>
                 {presentation('student_submission') === 'later' && <SectionCard title="2. Student Submission"><p className="text-sm text-slate-600">This step opens after Create Case.</p></SectionCard>}
-                {presentation('student_submission') === 'summary' && (
-                    <SectionCard title="2. Student Submission">
-                        <p className="text-sm text-slate-700">Submitted {record.submittedAt || '—'}{studentCertification.latest ? ` · ${studentCertification.latest.printedName}` : ''}.</p>
-                        <p className="mt-2 text-sm text-slate-600">{link.revoked ? 'The latest link is revoked.' : link.active ? `The link is active until ${link.expiresAt}.` : 'The latest link is expired.'}</p>
-                        <button className="mt-3 text-sm font-medium text-blue-700" type="button" onClick={() => setEditing('student_submission')}>Review or change the link</button>
-                    </SectionCard>
-                )}
-                {presentation('student_submission') === 'form' && (
+                {presentation('student_submission') !== 'later' && (
                 <div className="grid gap-4">
                 <SectionCard title="2. Student Submission">
-                    <p className="text-sm text-slate-600">{link.revoked ? 'The latest link is revoked.' : link.active ? `Active until ${link.expiresAt}.` : 'The latest link is expired.'} The link is not emailed. After submission, Section 1 and Student Role stay locked unless you request a correction. Goals stay shared. Employer fields stay on this page.</p>
+                    {record.submittedAt ? <p className="text-sm text-slate-700">Submitted {record.submittedAt}{studentCertification.latest ? ` · ${studentCertification.latest.printedName}` : ''}.</p> : null}
+                    <p className={`${record.submittedAt ? 'mt-2 ' : ''}text-sm text-slate-600`}>{link.revoked ? 'The latest link is revoked.' : link.active ? `Active until ${link.expiresAt}.` : 'The latest link is expired.'} The link is not emailed. Head of Operations and HR can correct Section 1 and Student Role, then generate a new student-submitted PDF. You can also ask the student to correct the form. Goals stay shared. Employer fields stay on this page. Section 2 stays with the student.</p>
                     {linkUrl && <p className="mt-3 break-all rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-800">{linkUrl}</p>}
                     <div className="mt-3 flex flex-wrap gap-3">
                         <Link className="rounded-xl border border-slate-200 px-4 py-2 text-sm" href={route('hrms.i983.link.reissue', record.id)} method="post" as="button">Issue a new link</Link>
                         <Link className="rounded-xl border border-slate-200 px-4 py-2 text-sm" href={route('hrms.i983.link.revoke', record.id)} method="post" as="button">Revoke link</Link>
                     </div>
                 </SectionCard>
-                <SectionCard title="Section 1 review">
-                    {record.submittedAt ? <p className="mb-3 text-sm text-slate-600">Submitted {record.submittedAt}. These values are the student's submitted record.</p> : <p className="mb-3 text-sm text-slate-600">The student has not submitted Section 1 yet. A saved draft appears here.</p>}
-                    <dl className="grid gap-2 md:grid-cols-2">
-                        {facts.map(([labelText, value]) => (
-                            <div key={labelText}>
-                                <dt className="text-xs uppercase tracking-wide text-slate-500">{labelText}</dt>
-                                <dd className="text-sm text-slate-900">{value || '—'}</dd>
-                            </div>
-                        ))}
-                    </dl>
-                </SectionCard>
+                <form onSubmit={saveStudent}>
+                    <SectionCard title="Section 1">
+                        {record.submittedAt ? <p className="mb-3 text-sm text-slate-600">Submitted {record.submittedAt}. Saving a correction stores a new student-submitted PDF and keeps the earlier file. The student signature on Section 2 is not replaced.</p> : <p className="mb-3 text-sm text-slate-600">The student has not submitted Section 1 yet. You can correct a saved draft here. The student-submitted PDF is created after the student submits.</p>}
+                        <div className="grid gap-3 md:grid-cols-2">
+                            <label className="text-sm text-slate-700">Surname<input className={control} value={studentForm.data.surname} onChange={(event) => studentForm.setData('surname', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Given name<input className={control} value={studentForm.data.given_name} onChange={(event) => studentForm.setData('given_name', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Middle name<input className={control} value={studentForm.data.middle_name} onChange={(event) => studentForm.setData('middle_name', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Email<input className={control} value={studentForm.data.email} onChange={(event) => studentForm.setData('email', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">School recommending STEM OPT<input className={control} value={studentForm.data.school_recommending} onChange={(event) => studentForm.setData('school_recommending', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">School where STEM degree was earned<input className={control} value={studentForm.data.school_degree} onChange={(event) => studentForm.setData('school_degree', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">SEVIS school code<input className={control} value={studentForm.data.sevis_school_code} onChange={(event) => studentForm.setData('sevis_school_code', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">DSO name<input className={control} value={studentForm.data.dso_name} onChange={(event) => studentForm.setData('dso_name', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">DSO email<input className={control} value={studentForm.data.dso_email} onChange={(event) => studentForm.setData('dso_email', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">DSO phone<input className={control} value={studentForm.data.dso_phone} onChange={(event) => studentForm.setData('dso_phone', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Student SEVIS ID<input className={control} value={studentForm.data.sevis_id} onChange={(event) => studentForm.setData('sevis_id', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">STEM OPT start<input className={control} type="date" value={studentForm.data.opt_start} onChange={(event) => studentForm.setData('opt_start', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">STEM OPT end<input className={control} type="date" value={studentForm.data.opt_end} onChange={(event) => studentForm.setData('opt_end', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Qualifying major and CIP code<input className={control} value={studentForm.data.major_cip} onChange={(event) => studentForm.setData('major_cip', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Degree level
+                                <select className={control} value={studentForm.data.degree_level} onChange={(event) => studentForm.setData('degree_level', event.target.value)}>
+                                    <option value="">Select degree level</option>
+                                    <option value="Bachelor">Bachelor</option>
+                                    <option value="Master">Master</option>
+                                    <option value="Doctorate">Doctorate</option>
+                                </select>
+                            </label>
+                            <label className="text-sm text-slate-700">Degree award date<input className={control} type="date" value={studentForm.data.degree_awarded_on} onChange={(event) => studentForm.setData('degree_awarded_on', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Employment authorization number<input className={control} value={studentForm.data.ead} onChange={(event) => studentForm.setData('ead', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Work site street<input className={control} value={studentForm.data.home_street} onChange={(event) => studentForm.setData('home_street', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Work site city<input className={control} value={studentForm.data.home_city} onChange={(event) => studentForm.setData('home_city', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Work site state<input className={control} value={studentForm.data.home_state} onChange={(event) => studentForm.setData('home_state', event.target.value)} maxLength={2} /></label>
+                            <label className="text-sm text-slate-700">Work site ZIP<input className={control} value={studentForm.data.home_zip} onChange={(event) => studentForm.setData('home_zip', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700 md:col-span-2">Student role<textarea className={control} rows={4} value={studentForm.data.student_role} onChange={(event) => studentForm.setData('student_role', event.target.value)} /></label>
+                        </div>
+                        {Object.values(studentForm.errors).filter((message) => message && message !== studentForm.errors.regenerate_final).slice(0, 4).map((message) => <p key={message} className="mt-2 text-sm text-rose-700">{message}</p>)}
+                        <div className="mt-3 flex flex-wrap gap-3">
+                            <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white" type="submit" disabled={studentForm.processing}>{record.submittedAt ? 'Save Section 1 and generate student PDF' : 'Save Section 1'}</button>
+                            {record.submittedAt && (
+                                <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm" type="button" disabled={studentForm.processing} onClick={generateStudentPdf}>Generate student-submitted PDF</button>
+                            )}
+                        </div>
+                    </SectionCard>
+                </form>
                 {record.submittedAt && (
                     <form onSubmit={requestCorrection}>
                         <SectionCard title="Request a student correction">
-                            <p className="mb-3 text-sm text-slate-600">This unlocks Section 1 and Student Role for the student. It does not rewrite earlier answers or replace a stored PDF.</p>
+                            <p className="mb-3 text-sm text-slate-600">This unlocks Section 1 and Student Role for the student. Saving Section 1 here also corrects the stored student form.</p>
                             {correction && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Open request from {correction.requestedAt}: {correction.reason}</p>}
                             <label className="text-sm text-slate-700">Reason<textarea className={control} rows={3} value={correctionForm.data.reason} onChange={(event) => correctionForm.setData('reason', event.target.value)} /></label>
                             {correctionForm.errors.reason && <p className="mt-2 text-sm text-rose-700">{correctionForm.errors.reason}</p>}
@@ -460,7 +557,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                     <SectionCard title="3. Employer Information">
                         {addressLayout.length > 0 && <ul className="mb-3 space-y-1 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{addressLayout.map((message) => <li key={message}>{message}</li>)}</ul>}
                         <p className="text-sm text-slate-700">{employer.legalName || '—'} · {employer.city || '—'}, {employer.state || '—'} {employer.zip || ''}</p>
-                        <p className="mt-1 text-sm text-slate-600">EIN {employer.ein || '—'} · {employer.optHours || '—'} hours · starts {employer.startDate || '—'}</p>
+                        <p className="mt-1 text-sm text-slate-600">EIN {employer.ein || '—'} · {employer.optHours || '—'} hours · starts {usDate(student.optStart) || '—'}</p>
                         <button className="mt-3 text-sm font-medium text-blue-700" type="button" onClick={() => setEditing('employer_information')}>Edit employer information</button>
                     </SectionCard>
                 )}
@@ -468,7 +565,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                 <form onSubmit={saveEmployer}>
                     <SectionCard title="3. Employer Information">
                         {addressLayout.length > 0 && <ul className="mb-3 space-y-1 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{addressLayout.map((message) => <li key={message}>{message}</li>)}</ul>}
-                        <p className="mb-3 text-sm text-slate-600">Legal name through annual salary are filled from the company record. Saving this section stores this I-983&apos;s snapshot and updates the company record used for the next I-983. An I-983 that already stored its own snapshot keeps that snapshot. Employment start date and other compensation stay on this I-983. <Link className="font-medium text-blue-700" href={route('hrms.company-settings')}>Edit the saved company record</Link></p>
+                        <p className="mb-3 text-sm text-slate-600">Legal name through annual salary are filled from the company record. Saving this section stores this I-983&apos;s snapshot and updates the company record used for the next I-983. An I-983 that already stored its own snapshot keeps that snapshot. Start Date of Employment is the STEM OPT From date. Other compensation stays on this I-983. <Link className="font-medium text-blue-700" href={route('hrms.company-settings')}>Edit the saved company record</Link></p>
                         <div className="grid gap-3 md:grid-cols-2">
                             <label className="text-sm text-slate-700">Legal employer name<input className={control} value={employerForm.data.legal_name} onChange={(event) => employerForm.setData('legal_name', event.target.value)} /></label>
                             <label className="text-sm text-slate-700">Website<input className={control} value={employerForm.data.website} onChange={(event) => employerForm.setData('website', event.target.value)} /></label>
@@ -480,7 +577,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                             <label className="text-sm text-slate-700">EIN<input className={control} value={employerForm.data.ein} onChange={(event) => employerForm.setData('ein', event.target.value)} autoComplete="off" /></label>
                             <label className="text-sm text-slate-700">Full-time employees in the U.S.<input className={control} value={employerForm.data.employee_count} onChange={(event) => employerForm.setData('employee_count', event.target.value)} /></label>
                             <label className="text-sm text-slate-700">NAICS code<input className={control} value={employerForm.data.naics} onChange={(event) => employerForm.setData('naics', event.target.value)} /></label>
-                            <p className="text-sm text-slate-600 md:col-span-2">OPT hours and the hourly rate calculate the annual salary for this company. Employment start date and other compensation stay on this I-983.</p>
+                            <p className="text-sm text-slate-600 md:col-span-2">OPT hours and the hourly rate calculate the annual salary for this company. Other compensation stays on this I-983.</p>
                             <label className="text-sm text-slate-700">OPT hours per week<input className={control} value={employerForm.data.opt_hours} onChange={(event) => employerForm.setData('opt_hours', event.target.value)} /></label>
                             <label className="text-sm text-slate-700">Hourly rate in U.S. dollars<input className={control} value={employerForm.data.hourly_rate} onChange={(event) => employerForm.setData('hourly_rate', event.target.value)} /></label>
                             <label className="text-sm text-slate-700">Pay frequency
@@ -491,7 +588,7 @@ export default function I983Show({ workspace, case: record, student, employer, t
                                 </select>
                             </label>
                             <label className="text-sm text-slate-700">Annual salary in U.S. dollars<input className={lockedControl} readOnly value={employerForm.data.annual_compensation} /><span className="mt-1 block text-xs text-slate-500">Hourly rate × OPT hours per week × 52. A $20 rate and 25 hours is $26,000. This amount is printed in Section 3.</span></label>
-                            <label className="text-sm text-slate-700">Employment start date<input className={control} type="date" value={employerForm.data.start_date} onChange={(event) => employerForm.setData('start_date', event.target.value)} /></label>
+                            <label className="text-sm text-slate-700">Start Date of Employment<input className={lockedControl} readOnly value={usDate(student.optStart)} /><span className="mt-1 block text-xs text-slate-500">Printed from the STEM OPT From date in Section 1. Students are not asked for a separate employment start date.</span></label>
                             <label className="text-sm text-slate-700 md:col-span-2">Other compensation<textarea className={control} rows={2} value={employerForm.data.other_compensation} onChange={(event) => employerForm.setData('other_compensation', event.target.value)} /></label>
                         </div>
                         {employerForm.errors.employer && <p className="mt-2 text-sm text-rose-700">{employerForm.errors.employer}</p>}
@@ -625,7 +722,14 @@ export default function I983Show({ workspace, case: record, student, employer, t
                             <button className="mt-3 w-full rounded-xl bg-teal-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50" type="submit" disabled={finalForm.processing || !finalForm.data.confirm || !workflow.canGenerateFinal}>Generate Final PDF</button>
                         </form>
                     )}
-                    {record.status === 'finalized' && <p className="mb-4 text-sm text-slate-600">The final PDF is stored below. Changing Section 3 asks you to regenerate it before the new employer information is saved.</p>}
+                    {record.status === 'finalized' && <p className="mb-4 text-sm text-slate-600">The final PDF is stored below. Changing Section 1 or Section 3 asks you to regenerate it before the new information is saved.</p>}
+                    {canEnterEvaluation && (
+                        <p className="mb-4">
+                            <Link className="inline-flex rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white" href={route('hrms.i983.evaluation', record.id)}>
+                                {evaluationStored ? 'Edit Evaluation' : 'Enter Evaluation'}
+                            </Link>
+                        </p>
+                    )}
                     {documents.length === 0 ? <p className="text-sm text-slate-600">No official PDF has been stored.</p> : (
                         <ul className="space-y-3 text-sm text-slate-700">
                             {documents.map((document) => (
@@ -654,6 +758,19 @@ export default function I983Show({ workspace, case: record, student, employer, t
                     <DialogFooter>
                         <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm" type="button" onClick={() => setRegenerateOpen(false)}>Cancel</button>
                         <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50" type="button" disabled={employerForm.processing} onClick={confirmRegenerate}>Regenerate final PDF</button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            <Dialog open={studentRegenerateOpen} onOpenChange={setStudentRegenerateOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Regenerate the final PDF?</DialogTitle>
+                        <DialogDescription>Section 1 changed after the final PDF was generated. Regenerating stores a new student-submitted PDF and a new final PDF. The previous final PDF will no longer be the final version. Earlier student PDFs stay stored.</DialogDescription>
+                    </DialogHeader>
+                    {studentForm.errors.regenerate_final && <p className="text-sm text-rose-700">{studentForm.errors.regenerate_final}</p>}
+                    <DialogFooter>
+                        <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm" type="button" onClick={() => setStudentRegenerateOpen(false)}>Cancel</button>
+                        <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50" type="button" disabled={studentForm.processing} onClick={confirmStudentRegenerate}>Regenerate final PDF</button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

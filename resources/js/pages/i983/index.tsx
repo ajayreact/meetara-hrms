@@ -13,7 +13,8 @@ interface CaseRow {
     status: string;
     stageLabel?: string;
     submitted: boolean;
-    canReviewEvaluation?: boolean;
+    canEnterEvaluation?: boolean;
+    evaluationStored?: boolean;
     createdAt: string;
 }
 
@@ -122,8 +123,8 @@ export default function I983Index({
                                         <td className="py-2">
                                             <div className="flex flex-wrap items-center gap-3">
                                                 <Link className="font-medium text-blue-700" href={route('hrms.i983.show', item.id)}>Review</Link>
-                                                {item.canReviewEvaluation && (
-                                                    <Link className="font-medium text-blue-700" href={route('hrms.i983.evaluation', item.id)}>Review Evaluation</Link>
+                                                {item.canEnterEvaluation && (
+                                                    <Link className="font-medium text-blue-700" href={route('hrms.i983.evaluation', item.id)}>{item.evaluationStored ? 'Edit Evaluation' : 'Enter Evaluation'}</Link>
                                                 )}
                                                 {workspace.role === 'company_admin' && (
                                                     <button className="font-medium text-rose-700" type="button" onClick={() => {

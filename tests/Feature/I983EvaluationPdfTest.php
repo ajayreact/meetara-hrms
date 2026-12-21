@@ -51,39 +51,27 @@ class I983EvaluationPdfTest extends TestCase
         file_put_contents($directory.'/i983-page5-preview.pdf', $bytes);
     }
 
-    public function test_a_completed_evaluation_is_included_only_in_a_new_final_pdf(): void
+    public function test_the_final_i983_is_stored_without_the_relieving_evaluation(): void
     {
         Mail::fake();
-        [$company, $caseId, $link] = $this->preparedCase('i983-eval-new-final', 'new.final@example.test');
-        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
-            'date_from' => '2026-06-01',
-            'date_to' => '2028-04-05',
-        ])->assertRedirect();
-        $this->post($link.'/evaluation', [
-            'narrative' => 'I completed the assigned projects.',
-            'signature' => I983StudentSignature::fields()['signature'],
-        ])->assertRedirect()->assertSessionHasNoErrors();
-        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/signature')->assertRedirect()->assertSessionHasNoErrors();
-        $student = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->first();
-        $studentBytes = Storage::disk('local')->get($student->file_path);
+        [$company, $caseId] = $this->preparedCase('i983-eval-new-final', 'new.final@example.test');
+        $this->actingAs($company->hr)->get('/i983/'.$caseId.'/evaluation')->assertNotFound();
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/final', ['confirm' => '1'])->assertRedirect();
         $signed = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'employer_signed')->first();
         $final = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->first();
         $finalBytes = Storage::disk('local')->get($final->file_path);
-        $this->assertStringContainsString('(I completed the assigned projects.)', $finalBytes);
-        $this->assertStringNotContainsString('(I completed the assigned projects.)', Storage::disk('local')->get($signed->file_path));
-        $this->assertSame($studentBytes, Storage::disk('local')->get($student->file_path));
-        $this->assertNotSame(hash('sha256', (string) Storage::disk('local')->get($signed->file_path)), $final->sha256);
-        $this->assertSame((int) $final->id, (int) DB::table('i983_evaluations')->where('case_id', $caseId)->value('document_id'));
+        $this->assertStringNotContainsString('(Completed the assigned projects.)', $finalBytes);
+        $this->assertStringNotContainsString('(Completed the assigned projects.)', Storage::disk('local')->get($signed->file_path));
         $this->assertSame(0, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'evaluation_final')->count());
         $this->actingAs($company->hr)->get('/i983/'.$caseId)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('canEnterEvaluation', true)
+            ->where('evaluationStored', false)
             ->where('documents', fn (mixed $documents): bool => collect($documents)->pluck('kind')->all() === ['student_snapshot', 'hr_working', 'final_signed'])
         );
-        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/final', ['confirm' => '1'])->assertSessionHasErrors('form');
-        $this->assertSame($finalBytes, Storage::disk('local')->get($final->file_path));
+        $this->actingAs($company->hr)->get('/i983/'.$caseId.'/evaluation')->assertOk();
     }
 
-    public function test_an_existing_final_pdf_is_kept_and_the_evaluation_is_stored_separately(): void
+    public function test_hr_generates_and_regenerates_a_separate_evaluation_pdf(): void
     {
         Mail::fake();
         [$company, $caseId, $link] = $this->preparedCase('i983-eval-separate', 'separate.final@example.test');
@@ -92,33 +80,47 @@ class I983EvaluationPdfTest extends TestCase
         $student = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->first();
         $finalBytes = Storage::disk('local')->get($final->file_path);
         $studentBytes = Storage::disk('local')->get($student->file_path);
+        $this->post($link.'/evaluation', [
+            'narrative' => 'The student should not write this.',
+        ])->assertNotFound();
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-04-05',
-        ])->assertRedirect();
-        $this->post($link.'/evaluation', [
-            'narrative' => 'I completed the assigned projects.',
-            'signature' => I983StudentSignature::fields()['signature'],
+            'narrative' => 'Completed the assigned projects.',
         ])->assertRedirect()->assertSessionHasNoErrors();
-        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/signature')->assertRedirect()->assertSessionHasNoErrors();
         $preview = $this->actingAs($company->hr)->get('/i983/'.$caseId.'/evaluation/preview');
         $preview->assertOk();
-        $this->assertStringContainsString('(I completed the assigned projects.)', $preview->getContent());
+        $this->assertStringContainsString('(Completed the assigned projects.)', $preview->getContent());
         $this->assertSame($finalBytes, Storage::disk('local')->get($final->file_path));
-        $this->assertSame($final->sha256, hash('sha256', $finalBytes));
         $this->actingAs($company->lead)->get('/i983/'.$caseId.'/evaluation/preview')->assertForbidden();
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/document')->assertRedirect()->assertSessionHasNoErrors();
-        $evaluation = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'evaluation_final')->first();
+        $evaluation = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'evaluation_final')->orderBy('id')->first();
         $this->assertSame((int) $final->id, (int) $evaluation->source_document_id);
         $this->assertSame((int) $evaluation->id, (int) DB::table('i983_evaluations')->where('case_id', $caseId)->value('document_id'));
         $this->assertSame($finalBytes, Storage::disk('local')->get($final->file_path));
         $this->assertSame($studentBytes, Storage::disk('local')->get($student->file_path));
-        $this->assertSame($evaluation->sha256, hash('sha256', (string) Storage::disk('local')->get($evaluation->file_path)));
+        $this->assertStringContainsString('(Completed the assigned projects.)', Storage::disk('local')->get($evaluation->file_path));
         $this->actingAs($company->hr)->get('/i983/'.$caseId)->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('documents', fn (mixed $documents): bool => collect($documents)->pluck('kind')->all() === ['student_snapshot', 'hr_working', 'final_signed'])
+            ->where('evaluationStored', true)
+            ->where('documents', fn (mixed $documents): bool => collect($documents)->pluck('kind')->all() === ['student_snapshot', 'hr_working', 'final_signed', 'evaluation_final'])
         );
-        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/document')->assertSessionHasErrors('form');
-        $this->assertSame(1, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'evaluation_final')->count());
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
+            'date_from' => '2026-06-01',
+            'date_to' => '2028-04-05',
+            'narrative' => 'Completed the assigned projects and documented the results.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/document', [
+            'date_from' => '2026-06-01',
+            'date_to' => '2028-04-05',
+            'narrative' => 'Completed the assigned projects and documented the results.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $versions = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'evaluation_final')->orderBy('version')->get();
+        $this->assertCount(2, $versions);
+        $this->assertSame(1, (int) $versions[0]->version);
+        $this->assertSame(2, (int) $versions[1]->version);
+        $this->assertSame((int) $versions[1]->id, (int) DB::table('i983_evaluations')->where('case_id', $caseId)->value('document_id'));
+        $this->assertSame($evaluation->sha256, hash('sha256', (string) Storage::disk('local')->get($evaluation->file_path)));
+        $this->assertStringContainsString('(Completed the assigned projects and documented the results.)', Storage::disk('local')->get($versions[1]->file_path));
         $this->assertSame($finalBytes, Storage::disk('local')->get($final->file_path));
     }
 
@@ -128,6 +130,7 @@ class I983EvaluationPdfTest extends TestCase
         [$company, $caseId, $link] = $this->preparedCase('i983-eval-student-pdf', 'student.evaluation@example.test');
         $this->get($link.'/evaluation')->assertNotFound();
         $this->get($link.'/evaluation/download')->assertNotFound();
+        $this->get($link)->assertOk()->assertInertia(fn (Assert $page) => $page->where('form.evaluation.available', false));
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/final', ['confirm' => '1'])->assertRedirect();
         $final = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'final_signed')->first();
         $student = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->first();
@@ -140,24 +143,26 @@ class I983EvaluationPdfTest extends TestCase
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation', [
             'date_from' => '2026-06-01',
             'date_to' => '2028-04-05',
+            'narrative' => 'Completed the assigned projects.',
         ])->assertRedirect();
         $this->post($link.'/evaluation', [
             'narrative' => 'I completed the assigned projects.',
             'signature' => I983StudentSignature::fields()['signature'],
-        ])->assertRedirect()->assertSessionHasNoErrors();
+        ])->assertNotFound();
         $this->get($link.'/evaluation')->assertNotFound();
-        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/signature')->assertRedirect()->assertSessionHasNoErrors();
-        $this->get($link.'/evaluation/download')->assertNotFound();
-        $this->get($link)->assertOk()->assertInertia(fn (Assert $page) => $page->where('form.evaluation.evaluationPdf', false));
+        $this->get($link)->assertOk()->assertInertia(fn (Assert $page) => $page->where('form.evaluation.available', false));
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/document')->assertRedirect()->assertSessionHasNoErrors();
         $evaluation = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'evaluation_final')->first();
-        $this->get($link)->assertOk()->assertInertia(fn (Assert $page) => $page->where('form.evaluation.evaluationPdf', true));
+        $this->get($link)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('form.evaluation.available', true)
+            ->where('form.evaluation.evaluationPdf', true)
+            ->where('form.evaluation.narrative', 'Completed the assigned projects.')
+        );
 
-        $events = DB::table('i983_events')->where('case_id', $caseId)->orderBy('id')->pluck('subject', 'id')->all();
         $preview = $this->get($link.'/evaluation');
         $preview->assertOk();
         $preview->assertHeader('content-type', 'application/pdf');
-        $this->assertStringContainsString('(I completed the assigned projects.)', $preview->getContent());
+        $this->assertStringContainsString('(Completed the assigned projects.)', $preview->getContent());
         $download = $this->get($link.'/evaluation/download');
         $download->assertOk();
         $this->assertStringContainsString('attachment', (string) $download->headers->get('content-disposition'));
@@ -166,7 +171,6 @@ class I983EvaluationPdfTest extends TestCase
         $this->assertNotSame($studentBytes, $download->getContent());
         $this->assertNotSame($finalBytes, $download->getContent());
         $this->assertNotSame(Storage::disk('local')->get($working->file_path), $download->getContent());
-        $this->assertSame($events, DB::table('i983_events')->where('case_id', $caseId)->orderBy('id')->pluck('subject', 'id')->all());
         $this->assertSame($finalBytes, Storage::disk('local')->get($final->file_path));
         $this->assertSame($studentBytes, Storage::disk('local')->get($student->file_path));
         $this->assertSame($final->sha256, hash('sha256', (string) Storage::disk('local')->get($final->file_path)));
@@ -199,8 +203,6 @@ class I983EvaluationPdfTest extends TestCase
         $this->get($otherLink.'/evaluation/download')->assertNotFound();
         $this->assertStringStartsWith('%PDF', (string) $finalBytes);
         $this->get($otherLink.'/evaluation/download')->assertNotFound();
-
-        $this->actingAs($company->hr)->post('/i983/'.$caseId.'/evaluation/document')->assertSessionHasErrors('form');
         $this->assertSame(1, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'evaluation_final')->count());
         $this->assertSame($evaluation->sha256, (string) DB::table('i983_documents')->where('id', $evaluation->id)->value('sha256'));
         $this->assertSame($finalBytes, Storage::disk('local')->get($final->file_path));

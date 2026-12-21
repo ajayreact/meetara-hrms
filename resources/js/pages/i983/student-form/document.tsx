@@ -389,6 +389,7 @@ export function StudentDocument({
                                         onChange={(event) => setData('opt_start', event.target.value)}
                                     />
                                 </label>
+                                <p className="mt-1 text-xs text-neutral-600">This From date is also printed as the Start Date of Employment.</p>
                                 <label className="mt-2 block text-xs text-neutral-600">
                                     To
                                     <input

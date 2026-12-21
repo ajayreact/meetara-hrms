@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Services\Hrms\I983Cases;
 use App\Services\Hrms\I983Evaluations;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\ValidationException;
@@ -51,25 +50,7 @@ class I983SubmissionController extends Controller
 
     public function saveEvaluation(Request $request, string $token): RedirectResponse
     {
-        if ($request->filled('fax')) {
-            abort(404);
-        }
-
-        $signature = $request->file('signature');
-
-        try {
-            $this->evaluations->saveStudent(
-                $token,
-                $request->except(['fax', 'signature']),
-                $signature instanceof UploadedFile ? $signature : null,
-            );
-        } catch (ValidationException $exception) {
-            throw $exception->redirectTo($this->candidateFormUrl($token));
-        }
-
-        return $this->toCandidateForm($token)->with('status', $signature instanceof UploadedFile
-            ? 'Your evaluation narrative and signature are saved.'
-            : 'Your evaluation narrative is saved.');
+        abort(404);
     }
 
     public function preview(string $token): HttpResponse

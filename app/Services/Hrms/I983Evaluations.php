@@ -29,7 +29,7 @@ class I983Evaluations
      */
     public function show(User $actor, int $caseId): array
     {
-        $case = $this->submittedCase($actor, $caseId);
+        $case = $this->finalizedCase($actor, $caseId);
 
         return $this->present($case);
     }
@@ -39,32 +39,32 @@ class I983Evaluations
      */
     public function saveDraft(User $actor, int $caseId, array $input): void
     {
-        $case = $this->submittedCase($actor, $caseId);
+        $case = $this->finalizedCase($actor, $caseId);
+        $narrative = trim((string) ($input['narrative'] ?? ''));
 
-        if (trim((string) ($input['narrative'] ?? '')) !== '') {
+        if ($narrative === '') {
             throw ValidationException::withMessages([
-                'narrative' => 'The student writes the progress narrative. HR cannot enter it.',
+                'narrative' => 'Enter the final evaluation description.',
             ]);
         }
 
+        $this->pdf->assertFinalNarrative($narrative);
         $from = $this->optionalDate($input['date_from'] ?? null, 'date_from');
         $to = $this->optionalDate($input['date_to'] ?? null, 'date_to');
         $student = DB::table('i983_students')->where('tenant_id', $case->tenant_id)->where('case_id', $caseId)->first();
         $this->assertRange($from, $to, $this->iso($student->opt_start ?? null), $this->iso($student->opt_end ?? null));
 
-        DB::transaction(function () use ($actor, $case, $caseId, $from, $to): void {
+        DB::transaction(function () use ($actor, $case, $caseId, $from, $to, $narrative): void {
             $row = $this->lockedRow((int) $case->tenant_id, $caseId);
             $now = now();
-            $narrative = $row === null ? '' : trim((string) ($row->narrative ?? ''));
             $values = [
                 'date_from' => $from,
                 'date_to' => $to,
+                'narrative' => $narrative,
                 'status' => $this->statusFromParts(
                     $from,
                     $to,
                     $narrative,
-                    $row !== null && $this->filled($row->student_signature_path),
-                    $row !== null && $this->filled($row->employer_signature_path),
                     $row === null ? null : $row->completed_at,
                     $row === null ? null : $row->document_id,
                 ),
@@ -76,20 +76,12 @@ class I983Evaluations
                     ...$values,
                     'created_by' => $actor->id,
                     'created_at' => $now,
-                ], 'date_from');
+                ], 'narrative');
             } else {
-                $updated = DB::table('i983_evaluations')
+                DB::table('i983_evaluations')
                     ->where('id', $row->id)
                     ->where('tenant_id', $case->tenant_id)
-                    ->whereNull('student_signature_path')
-                    ->whereNull('completed_at')
                     ->update($values);
-
-                if ($updated !== 1) {
-                    throw ValidationException::withMessages([
-                        'date_from' => 'These evaluation dates are already signed. They were not changed.',
-                    ]);
-                }
             }
 
             DB::table('i983_events')->insert([
@@ -107,87 +99,11 @@ class I983Evaluations
     public function confirmEmployer(User $actor, int $caseId): void
     {
         abort_unless($this->cases->canSign($actor), 403);
-        $case = $this->submittedCase($actor, $caseId);
-        $created = null;
+        $this->finalizedCase($actor, $caseId);
 
-        try {
-            DB::transaction(function () use ($actor, $case, $caseId, &$created): void {
-                $row = $this->lockedRow((int) $case->tenant_id, $caseId);
-                $narrative = $row === null ? '' : trim((string) ($row->narrative ?? ''));
-                $from = $row === null ? '' : $this->iso($row->date_from);
-                $to = $row === null ? '' : $this->iso($row->date_to);
-                $studentSigned = $row !== null && $this->filled($row->student_signature_path);
-
-                if ($narrative === '' || $from === '' || $to === '' || ! $studentSigned) {
-                    throw ValidationException::withMessages([
-                        'signature' => 'The student narrative, both evaluation dates, and the student signature are required before the employer signs.',
-                    ]);
-                }
-
-                if ($this->filled($row->employer_signature_path) || $row->completed_at !== null) {
-                    throw ValidationException::withMessages([
-                        'signature' => 'The employer signature is already stored. It was not replaced.',
-                    ]);
-                }
-
-                $student = DB::table('i983_students')->where('tenant_id', $case->tenant_id)->where('case_id', $caseId)->first();
-                $this->assertRange($from, $to, $this->iso($student->opt_start ?? null), $this->iso($student->opt_end ?? null));
-                $ready = $this->signatory->ready((int) $case->tenant_id);
-                $extension = strtolower(pathinfo($ready['stored'], PATHINFO_EXTENSION));
-
-                if (! in_array($extension, ['png', 'jpg', 'jpeg'], true)) {
-                    throw ValidationException::withMessages([
-                        'signature' => 'The stored employer signature could not be copied.',
-                    ]);
-                }
-
-                $bytes = file_get_contents($ready['path']);
-
-                if (! is_string($bytes) || $bytes === '') {
-                    throw ValidationException::withMessages([
-                        'signature' => 'The stored employer signature could not be copied.',
-                    ]);
-                }
-
-                $created = $this->signaturePath($case, 'employer', $extension);
-                Storage::disk('local')->put($created, $bytes);
-                $signedOn = now()->copy()->timezone($this->certifications->timezoneFor((int) $case->tenant_id))->toDateString();
-                $now = now();
-                $updated = DB::table('i983_evaluations')
-                    ->where('id', $row->id)
-                    ->where('tenant_id', $case->tenant_id)
-                    ->whereNull('employer_signature_path')
-                    ->whereNull('completed_at')
-                    ->update([
-                        'employer_printed_name' => $ready['name'],
-                        'employer_title' => $ready['title'],
-                        'employer_signature_path' => $created,
-                        'employer_signed_on' => $signedOn,
-                        'status' => $this->statusFromParts($from, $to, $narrative, true, true, null, $row->document_id),
-                        'updated_at' => $now,
-                    ]);
-
-                if ($updated !== 1) {
-                    throw ValidationException::withMessages([
-                        'signature' => 'The employer signature is already stored. It was not replaced.',
-                    ]);
-                }
-
-                DB::table('i983_events')->insert([
-                    'tenant_id' => $case->tenant_id,
-                    'case_id' => $caseId,
-                    'actor_id' => $actor->id,
-                    'actor_type' => 'signatory',
-                    'action' => 'evaluation_employer_signed',
-                    'subject' => self::FINAL,
-                    'created_at' => $now,
-                ]);
-            });
-        } catch (\Throwable $exception) {
-            $this->discardUnstoredSignature($created);
-
-            throw $exception;
-        }
+        throw ValidationException::withMessages([
+            'signature' => 'Generate the evaluation PDF to apply the stored student and employer signatures.',
+        ]);
     }
 
     /**
@@ -195,16 +111,7 @@ class I983Evaluations
      */
     public function applyToNewFinal(object $case, string $bytes): array
     {
-        $payload = $this->drawPayload($case);
-
-        if ($payload === null) {
-            return ['bytes' => $bytes, 'overlaid' => false];
-        }
-
-        return [
-            'bytes' => $this->pdf->overlayFinalEvaluation($bytes, $payload),
-            'overlaid' => true,
-        ];
+        return ['bytes' => $bytes, 'overlaid' => false];
     }
 
     public function markStored(object $case, int $documentId): void
@@ -227,12 +134,12 @@ class I983Evaluations
      */
     public function preview(User $actor, int $caseId): array
     {
-        $case = $this->submittedCase($actor, $caseId);
-        $payload = $this->drawPayload($case);
+        $case = $this->finalizedCase($actor, $caseId);
+        $payload = $this->drawPayload($case, false);
 
         if ($payload === null) {
             throw ValidationException::withMessages([
-                'form' => 'The evaluation is not complete, so no preview was created.',
+                'form' => 'Save the evaluation dates and description before previewing the PDF.',
             ]);
         }
 
@@ -242,19 +149,26 @@ class I983Evaluations
         ];
     }
 
-    public function storeSeparate(User $actor, int $caseId): void
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public function storeSeparate(User $actor, int $caseId, array $input = []): void
     {
-        $case = $this->submittedCase($actor, $caseId);
-        $row = $this->row((int) $case->tenant_id, $caseId, self::FINAL);
-        $existing = DB::table('i983_documents')
-            ->where('tenant_id', $case->tenant_id)
-            ->where('case_id', $caseId)
-            ->where('kind', I983Documents::EVALUATION_FINAL)
-            ->exists();
+        abort_unless($this->cases->canSign($actor), 403);
+        $case = $this->finalizedCase($actor, $caseId);
 
-        if ($existing || ($row !== null && $row->document_id !== null)) {
+        if ($input !== []) {
+            $this->saveDraft($actor, $caseId, $input);
+        }
+
+        $row = $this->row((int) $case->tenant_id, $caseId, self::FINAL);
+        $narrative = $row === null ? '' : trim((string) ($row->narrative ?? ''));
+        $from = $row === null ? '' : $this->iso($row->date_from);
+        $to = $row === null ? '' : $this->iso($row->date_to);
+
+        if ($narrative === '' || $from === '' || $to === '') {
             throw ValidationException::withMessages([
-                'form' => 'The evaluation PDF is already stored. It was not replaced.',
+                'form' => 'Save the evaluation dates and description before generating the PDF.',
             ]);
         }
 
@@ -262,26 +176,85 @@ class I983Evaluations
             ->where('tenant_id', $case->tenant_id)
             ->where('case_id', $caseId)
             ->where('kind', I983Documents::FINAL_SIGNED)
-            ->orderBy('id')
+            ->orderByDesc('id')
             ->first();
 
         if ($final === null) {
             throw ValidationException::withMessages([
-                'form' => 'The evaluation is included when the final I-983 is first created. No separate PDF was stored.',
+                'form' => 'Generate the final I-983 before the evaluation PDF.',
             ]);
         }
 
-        $source = Storage::disk('local')->get((string) $final->file_path);
-        $prepared = is_string($source) ? $this->applyToNewFinal($case, $source) : ['bytes' => '', 'overlaid' => false];
+        $created = [];
 
-        if (! $prepared['overlaid']) {
-            throw ValidationException::withMessages([
-                'form' => 'The evaluation is not complete, so no PDF was stored.',
-            ]);
+        try {
+            DB::transaction(function () use ($actor, $case, $caseId, $final, &$created): void {
+                $row = $this->lockedRow((int) $case->tenant_id, $caseId);
+
+                if ($row === null) {
+                    throw ValidationException::withMessages([
+                        'form' => 'Save the evaluation dates and description before generating the PDF.',
+                    ]);
+                }
+
+                $copied = $this->copySignatures($case);
+                $created = [$copied['student_path'], $copied['employer_path']];
+                $signedOn = now()->copy()->timezone($this->certifications->timezoneFor((int) $case->tenant_id))->toDateString();
+                $now = now();
+                DB::table('i983_evaluations')
+                    ->where('id', $row->id)
+                    ->where('tenant_id', $case->tenant_id)
+                    ->update([
+                        'student_printed_name' => $copied['student_name'],
+                        'student_signature_path' => $copied['student_path'],
+                        'student_signed_on' => $signedOn,
+                        'employer_printed_name' => $copied['employer_name'],
+                        'employer_title' => $copied['employer_title'],
+                        'employer_signature_path' => $copied['employer_path'],
+                        'employer_signed_on' => $signedOn,
+                        'updated_at' => $now,
+                    ]);
+
+                $payload = $this->drawPayload($case, true);
+
+                if ($payload === null) {
+                    throw ValidationException::withMessages([
+                        'form' => 'The evaluation is not complete, so no PDF was stored.',
+                    ]);
+                }
+
+                $source = Storage::disk('local')->get((string) $final->file_path);
+
+                if (! is_string($source) || ! str_starts_with($source, '%PDF')) {
+                    throw ValidationException::withMessages([
+                        'form' => 'The stored final I-983 could not be read, so no evaluation PDF was stored.',
+                    ]);
+                }
+
+                $bytes = $this->pdf->overlayFinalEvaluation($source, $payload);
+                $existing = DB::table('i983_documents')
+                    ->where('tenant_id', $case->tenant_id)
+                    ->where('case_id', $caseId)
+                    ->where('kind', I983Documents::EVALUATION_FINAL)
+                    ->exists();
+                $documentId = $this->documents->storeEvaluation($case, $bytes, (int) $actor->id, (int) $final->id, $existing);
+                DB::table('i983_evaluations')
+                    ->where('id', $row->id)
+                    ->where('tenant_id', $case->tenant_id)
+                    ->update([
+                        'document_id' => $documentId,
+                        'completed_at' => $now,
+                        'status' => 'completed',
+                        'updated_at' => $now,
+                    ]);
+            });
+        } catch (\Throwable $exception) {
+            foreach ($created as $path) {
+                $this->discardUnstoredSignature($path);
+            }
+
+            throw $exception;
         }
-
-        $documentId = $this->documents->storeEvaluation($case, $prepared['bytes'], (int) $actor->id, (int) $final->id);
-        $this->markStored($case, $documentId);
     }
 
     /**
@@ -289,22 +262,23 @@ class I983Evaluations
      */
     public function publicView(object $case): array
     {
+        $document = $this->completedEvaluationDocument($case);
         $view = $this->present($case);
 
         return [
-            'available' => true,
+            'available' => $document !== null,
             'dateFrom' => $view['dateFrom'] === '' ? '' : Carbon::parse($view['dateFrom'])->format('m-d-Y'),
             'dateTo' => $view['dateTo'] === '' ? '' : Carbon::parse($view['dateTo'])->format('m-d-Y'),
-            'narrative' => $view['narrative'],
+            'narrative' => $document === null ? '' : $view['narrative'],
             'employerName' => $view['employerPrintedName'],
             'employerTitle' => $view['employerTitle'],
             'employerSignedOn' => $view['employerSignedOn'],
             'studentName' => $view['studentName'],
-            'studentSigned' => $view['studentSigned'],
-            'studentSignedOn' => $this->signedOnLabel((int) $case->tenant_id, (int) $case->id),
-            'employerSigned' => $view['employerSigned'],
-            'datesReady' => $view['dateFrom'] !== '' && $view['dateTo'] !== '',
-            'evaluationPdf' => $this->completedEvaluationDocument($case) !== null,
+            'studentSigned' => $document !== null,
+            'studentSignedOn' => $document === null ? '' : $this->signedOnLabel((int) $case->tenant_id, (int) $case->id),
+            'employerSigned' => $document !== null,
+            'datesReady' => $document !== null,
+            'evaluationPdf' => $document !== null,
         ];
     }
 
@@ -338,115 +312,21 @@ class I983Evaluations
 
     public function saveStudent(string $token, array $input, ?UploadedFile $signature): void
     {
-        $link = $this->cases->openLink($token);
-        abort_if($link === null, 404);
-        $case = DB::table('i983_cases')->where('id', $link->case_id)->where('tenant_id', $link->tenant_id)->first();
-        abort_if($case === null || $case->student_submitted_at === null, 404);
-        $narrative = trim((string) ($input['narrative'] ?? ''));
+        abort(404);
+    }
 
-        if ($narrative === '') {
-            throw ValidationException::withMessages([
-                'narrative' => 'Write your own progress narrative. It is not generated for you.',
-            ]);
-        }
+    public function hasFinal(object $case): bool
+    {
+        return DB::table('i983_documents')
+            ->where('tenant_id', $case->tenant_id)
+            ->where('case_id', $case->id)
+            ->where('kind', I983Documents::FINAL_SIGNED)
+            ->exists();
+    }
 
-        $this->pdf->assertFinalNarrative($narrative);
-        $created = null;
-
-        try {
-            DB::transaction(function () use ($case, $narrative, $signature, &$created): void {
-                $row = $this->lockedRow((int) $case->tenant_id, (int) $case->id);
-
-                if ($row !== null && ($this->filled($row->student_signature_path) || $row->completed_at !== null)) {
-                    throw ValidationException::withMessages([
-                        'narrative' => 'You already signed this evaluation. It was not changed.',
-                    ]);
-                }
-
-                $student = DB::table('i983_students')->where('tenant_id', $case->tenant_id)->where('case_id', $case->id)->first();
-                $from = $row === null ? '' : $this->iso($row->date_from);
-                $to = $row === null ? '' : $this->iso($row->date_to);
-                $prepared = null;
-
-                if ($signature !== null) {
-                    $printed = $this->sectionOneName($student);
-
-                    if ($printed === '') {
-                        throw ValidationException::withMessages([
-                            'signature' => 'Your Section 1 name is not recorded, so the evaluation was not signed.',
-                        ]);
-                    }
-
-                    if ($from === '' || $to === '') {
-                        throw ValidationException::withMessages([
-                            'signature' => 'Your employer has not saved both evaluation dates yet.',
-                        ]);
-                    }
-
-                    $this->assertRange($from, $to, $this->iso($student->opt_start ?? null), $this->iso($student->opt_end ?? null));
-                    $prepared = $this->certifications->privatePng($case, $signature);
-                    $this->assertEvaluationSignatureUnused($case, $prepared['upload_sha256'], $prepared['png_sha256']);
-                    $created = $this->signaturePath($case, 'student', 'png');
-                    Storage::disk('local')->put($created, $prepared['png']);
-                }
-
-                $now = now();
-                $values = [
-                    'narrative' => $narrative,
-                    'status' => $this->statusFromParts(
-                        $from === '' ? null : $from,
-                        $to === '' ? null : $to,
-                        $narrative,
-                        $prepared !== null,
-                        $row !== null && $this->filled($row->employer_signature_path),
-                        $row === null ? null : $row->completed_at,
-                        $row === null ? null : $row->document_id,
-                    ),
-                    'updated_at' => $now,
-                ];
-
-                if ($prepared !== null) {
-                    $values['student_printed_name'] = $this->sectionOneName($student);
-                    $values['student_signature_path'] = $created;
-                    $values['student_signed_on'] = now()->copy()->timezone($this->certifications->timezoneFor((int) $case->tenant_id))->toDateString();
-                }
-
-                if ($row === null) {
-                    $this->insertFinal($case, [
-                        ...$values,
-                        'created_by' => null,
-                        'created_at' => $now,
-                    ], 'narrative');
-                } else {
-                    $updated = DB::table('i983_evaluations')
-                        ->where('id', $row->id)
-                        ->where('tenant_id', $case->tenant_id)
-                        ->whereNull('student_signature_path')
-                        ->whereNull('completed_at')
-                        ->update($values);
-
-                    if ($updated !== 1) {
-                        throw ValidationException::withMessages([
-                            'narrative' => 'You already signed this evaluation. It was not changed.',
-                        ]);
-                    }
-                }
-
-                DB::table('i983_events')->insert([
-                    'tenant_id' => $case->tenant_id,
-                    'case_id' => $case->id,
-                    'actor_id' => null,
-                    'actor_type' => 'student',
-                    'action' => $prepared === null ? 'evaluation_narrative_saved' : 'evaluation_student_signed',
-                    'subject' => self::FINAL,
-                    'created_at' => $now,
-                ]);
-            });
-        } catch (\Throwable $exception) {
-            $this->discardUnstoredSignature($created);
-
-            throw $exception;
-        }
+    public function hasStoredPdf(object $case): bool
+    {
+        return $this->completedEvaluationDocument($case) !== null;
     }
 
     /**
@@ -460,7 +340,10 @@ class I983Evaluations
         $employer = DB::table('i983_employers')->where('tenant_id', $tenantId)->where('case_id', $caseId)->first();
         $training = DB::table('i983_training_plans')->where('tenant_id', $tenantId)->where('case_id', $caseId)->first();
         $row = $this->row($tenantId, $caseId, self::FINAL);
+        $optStart = $this->iso($student->opt_start ?? null);
         $optEnd = $this->iso($student->opt_end ?? null);
+        $dateFrom = $row === null ? '' : $this->iso($row->date_from);
+        $document = $this->completedEvaluationDocument($case);
 
         return [
             'caseId' => $caseId,
@@ -472,28 +355,29 @@ class I983Evaluations
             'employerName' => trim((string) ($employer->legal_name ?? '')),
             'supervisorName' => trim((string) ($training->official_name ?? '')),
             'supervisorTitle' => trim((string) ($training->official_title ?? '')),
-            'optStart' => $this->iso($student->opt_start ?? null),
+            'optStart' => $optStart,
             'optEnd' => $optEnd,
-            'employmentStart' => $this->iso($employer->start_date ?? null),
-            'suggestedFrom' => $this->suggestedFrom($tenantId, $caseId),
+            'employmentStart' => $optStart,
+            'suggestedFrom' => $optStart !== '' ? $optStart : $this->suggestedFrom($tenantId, $caseId),
             'suggestedTo' => $optEnd,
-            'dateFrom' => $row === null ? '' : $this->iso($row->date_from),
+            'dateFrom' => $dateFrom !== '' ? $dateFrom : $optStart,
             'dateTo' => $row === null ? '' : $this->iso($row->date_to),
             'narrative' => $row === null ? '' : trim((string) ($row->narrative ?? '')),
             'studentSigned' => $row !== null && $this->filled($row->student_signature_path),
             'employerSigned' => $row !== null && $this->filled($row->employer_signature_path),
-            'documentId' => $row === null || $row->document_id === null ? null : (int) $row->document_id,
-            'finalStored' => DB::table('i983_documents')->where('tenant_id', $tenantId)->where('case_id', $caseId)->where('kind', I983Documents::FINAL_SIGNED)->exists(),
+            'documentId' => $document === null ? null : (int) $document->id,
+            'finalStored' => $this->hasFinal($case),
+            'evaluationStored' => $document !== null,
             'employerPrintedName' => $row === null ? '' : trim((string) ($row->employer_printed_name ?? '')),
             'employerTitle' => $row === null ? '' : trim((string) ($row->employer_title ?? '')),
             'employerSignedOn' => $row === null || $row->employer_signed_on === null ? '' : Carbon::parse($row->employer_signed_on)->format('m-d-Y'),
         ];
     }
 
-    private function submittedCase(User $actor, int $caseId): object
+    private function finalizedCase(User $actor, int $caseId): object
     {
         $case = $this->cases->managedCase($actor, $caseId);
-        abort_if($case->student_submitted_at === null, 404);
+        abort_if(! $this->hasFinal($case), 404);
 
         return $case;
     }
@@ -602,24 +486,18 @@ class I983Evaluations
             $this->iso($row->date_from ?? null) ?: null,
             $this->iso($row->date_to ?? null) ?: null,
             trim((string) ($row->narrative ?? '')),
-            $this->filled($row->student_signature_path),
-            $this->filled($row->employer_signature_path),
             $row->completed_at ?? null,
             $row->document_id ?? null,
         );
     }
 
-    private function statusFromParts(?string $from, ?string $to, string $narrative, bool $studentSigned, bool $employerSigned, mixed $completedAt, mixed $documentId): string
+    private function statusFromParts(?string $from, ?string $to, string $narrative, mixed $completedAt, mixed $documentId): string
     {
         if ($completedAt !== null && $documentId !== null) {
             return 'completed';
         }
 
-        if ($narrative !== '' && $from !== null && $to !== null && $studentSigned) {
-            return 'ready_for_signature';
-        }
-
-        if ($from !== null || $to !== null || $narrative !== '' || $studentSigned || $employerSigned) {
+        if ($from !== null || $to !== null || $narrative !== '') {
             return 'in_progress';
         }
 
@@ -638,7 +516,7 @@ class I983Evaluations
     /**
      * @return array{date_from: string, date_to: string, narrative: string, student_name: string, student_date: string, student_image: string, employer_name: string, employer_date: string, employer_image: string}|null
      */
-    private function drawPayload(object $case): ?array
+    private function drawPayload(object $case, bool $storedSignatures): ?array
     {
         $row = $this->row((int) $case->tenant_id, (int) $case->id, self::FINAL);
 
@@ -649,16 +527,43 @@ class I983Evaluations
         $narrative = trim((string) ($row->narrative ?? ''));
         $from = $this->iso($row->date_from ?? null);
         $to = $this->iso($row->date_to ?? null);
-        $studentName = trim((string) ($row->student_printed_name ?? ''));
-        $employerName = trim((string) ($row->employer_printed_name ?? ''));
-        $title = trim((string) ($row->employer_title ?? ''));
 
-        if ($row === null || $narrative === '' || $from === '' || $to === '' || $studentName === '' || $employerName === '' || $row->student_signed_on === null || $row->employer_signed_on === null || ! $this->filled($row->student_signature_path) || ! $this->filled($row->employer_signature_path)) {
+        if ($narrative === '' || $from === '' || $to === '') {
             return null;
         }
 
-        $studentImage = Storage::disk('local')->path((string) $row->student_signature_path);
-        $employerImage = Storage::disk('local')->path((string) $row->employer_signature_path);
+        if ($storedSignatures) {
+            $studentName = trim((string) ($row->student_printed_name ?? ''));
+            $employerName = trim((string) ($row->employer_printed_name ?? ''));
+            $title = trim((string) ($row->employer_title ?? ''));
+
+            if ($studentName === '' || $employerName === '' || $row->student_signed_on === null || $row->employer_signed_on === null || ! $this->filled($row->student_signature_path) || ! $this->filled($row->employer_signature_path)) {
+                return null;
+            }
+
+            $studentImage = Storage::disk('local')->path((string) $row->student_signature_path);
+            $employerImage = Storage::disk('local')->path((string) $row->employer_signature_path);
+            $studentDate = Carbon::parse($row->student_signed_on)->format('m-d-Y');
+            $employerDate = Carbon::parse($row->employer_signed_on)->format('m-d-Y');
+        } else {
+            $student = $this->certifications->pdfPayload($case);
+            $ready = $this->signatory->ready((int) $case->tenant_id);
+
+            if ($student === null) {
+                throw ValidationException::withMessages([
+                    'form' => 'The stored student signature is missing, so no evaluation PDF was written.',
+                ]);
+            }
+
+            $studentName = $student['printed_name'];
+            $studentImage = $student['image'];
+            $employerName = $ready['name'];
+            $title = $ready['title'];
+            $employerImage = $ready['path'];
+            $today = now()->copy()->timezone($this->certifications->timezoneFor((int) $case->tenant_id))->format('m-d-Y');
+            $studentDate = $today;
+            $employerDate = $today;
+        }
 
         if (! is_file($studentImage) || ! is_file($employerImage)) {
             throw ValidationException::withMessages([
@@ -671,11 +576,63 @@ class I983Evaluations
             'date_to' => Carbon::parse($to)->format('m-d-Y'),
             'narrative' => $narrative,
             'student_name' => $studentName,
-            'student_date' => Carbon::parse($row->student_signed_on)->format('m-d-Y'),
+            'student_date' => $studentDate,
             'student_image' => $studentImage,
             'employer_name' => $title === '' ? $employerName : $employerName.', '.$title,
-            'employer_date' => Carbon::parse($row->employer_signed_on)->format('m-d-Y'),
+            'employer_date' => $employerDate,
             'employer_image' => $employerImage,
+        ];
+    }
+
+    /**
+     * @return array{student_name: string, student_path: string, employer_name: string, employer_title: string, employer_path: string}
+     */
+    private function copySignatures(object $case): array
+    {
+        $student = $this->certifications->pdfPayload($case);
+
+        if ($student === null) {
+            throw ValidationException::withMessages([
+                'form' => 'The stored student signature is missing, so no evaluation PDF was stored.',
+            ]);
+        }
+
+        $studentBytes = file_get_contents($student['image']);
+
+        if (! is_string($studentBytes) || $studentBytes === '') {
+            throw ValidationException::withMessages([
+                'form' => 'The stored student signature could not be copied.',
+            ]);
+        }
+
+        $ready = $this->signatory->ready((int) $case->tenant_id);
+        $extension = strtolower(pathinfo($ready['stored'], PATHINFO_EXTENSION));
+
+        if (! in_array($extension, ['png', 'jpg', 'jpeg'], true)) {
+            throw ValidationException::withMessages([
+                'signature' => 'The stored employer signature could not be copied.',
+            ]);
+        }
+
+        $employerBytes = file_get_contents($ready['path']);
+
+        if (! is_string($employerBytes) || $employerBytes === '') {
+            throw ValidationException::withMessages([
+                'signature' => 'The stored employer signature could not be copied.',
+            ]);
+        }
+
+        $studentPath = $this->signaturePath($case, 'student', 'png');
+        $employerPath = $this->signaturePath($case, 'employer', $extension);
+        Storage::disk('local')->put($studentPath, $studentBytes);
+        Storage::disk('local')->put($employerPath, $employerBytes);
+
+        return [
+            'student_name' => $student['printed_name'] !== '' ? $student['printed_name'] : $this->sectionOneName(DB::table('i983_students')->where('case_id', $case->id)->first()),
+            'student_path' => $studentPath,
+            'employer_name' => $ready['name'],
+            'employer_title' => $ready['title'],
+            'employer_path' => $employerPath,
         ];
     }
 
@@ -685,26 +642,13 @@ class I983Evaluations
             ->where('tenant_id', $case->tenant_id)
             ->where('case_id', $case->id)
             ->where('kind', I983Documents::FINAL_SIGNED)
-            ->orderBy('id')
+            ->orderByDesc('id')
             ->value('file_path');
-        $signed = $final === null
-            ? DB::table('i983_documents')
-                ->where('tenant_id', $case->tenant_id)
-                ->where('case_id', $case->id)
-                ->where('kind', I983Documents::EMPLOYER_SIGNED)
-                ->orderByDesc('id')
-                ->value('file_path')
-            : $final;
-        $bytes = is_string($signed) ? Storage::disk('local')->get($signed) : null;
+        $bytes = is_string($final) ? Storage::disk('local')->get($final) : null;
 
         if (! is_string($bytes) || ! str_starts_with($bytes, '%PDF')) {
-            $official = file_get_contents(storage_path('app/private/i983/official-i983.pdf'));
-            $bytes = is_string($official) ? $official : '';
-        }
-
-        if (! str_starts_with($bytes, '%PDF')) {
             throw ValidationException::withMessages([
-                'form' => 'The official I-983 form is not available, so no preview was created.',
+                'form' => 'The stored final I-983 is not available, so no preview was created.',
             ]);
         }
 
@@ -725,36 +669,6 @@ class I983Evaluations
             ->value('student_signed_on');
 
         return $signed === null || $signed === '' ? '' : Carbon::parse($signed)->format('m-d-Y');
-    }
-
-    private function assertEvaluationSignatureUnused(object $case, string $uploadHash, string $pngHash): void
-    {
-        $prefix = 'i983/'.$case->tenant_id.'/';
-        $paths = DB::table('i983_evaluations')
-            ->where('tenant_id', $case->tenant_id)
-            ->where('case_id', '!=', $case->id)
-            ->whereNotNull('student_signature_path')
-            ->pluck('student_signature_path');
-
-        foreach ($paths as $path) {
-            if (! is_string($path) || ! str_starts_with($path, $prefix)) {
-                continue;
-            }
-
-            $bytes = Storage::disk('local')->get($path);
-
-            if (! is_string($bytes) || $bytes === '') {
-                continue;
-            }
-
-            $hash = hash('sha256', $bytes);
-
-            if (hash_equals($hash, $uploadHash) || hash_equals($hash, $pngHash)) {
-                throw ValidationException::withMessages([
-                    'signature' => 'This signature is already stored on another I-983. Draw your own signature.',
-                ]);
-            }
-        }
     }
 
     private function lockedRow(int $tenantId, int $caseId): ?object
@@ -830,17 +744,12 @@ class I983Evaluations
 
     private function completedEvaluationDocument(object $case): ?object
     {
-        $row = $this->row((int) $case->tenant_id, (int) $case->id, self::FINAL);
-
-        if ($row === null || $row->completed_at === null || $row->document_id === null || ! $this->filled($row->employer_signature_path)) {
-            return null;
-        }
-
         return DB::table('i983_documents')
-            ->where('id', $row->document_id)
             ->where('tenant_id', $case->tenant_id)
             ->where('case_id', $case->id)
             ->where('kind', I983Documents::EVALUATION_FINAL)
+            ->orderByDesc('version')
+            ->orderByDesc('id')
             ->first();
     }
 }

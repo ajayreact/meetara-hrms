@@ -92,11 +92,12 @@ class I983Documents
                 'sourceDocumentId' => $row->source_document_id === null ? null : (int) $row->source_document_id,
             ]);
 
-        $student = $documents->first(fn (array $document): bool => $document['kind'] === self::STUDENT_SNAPSHOT);
+        $student = $documents->last(fn (array $document): bool => $document['kind'] === self::STUDENT_SNAPSHOT);
         $working = $documents->last(fn (array $document): bool => $document['kind'] === self::HR_WORKING);
         $final = $documents->last(fn (array $document): bool => $document['kind'] === self::FINAL_SIGNED);
+        $evaluation = $documents->last(fn (array $document): bool => $document['kind'] === self::EVALUATION_FINAL);
 
-        return array_values(array_filter([$student, $working, $final]));
+        return array_values(array_filter([$student, $working, $final, $evaluation]));
     }
 
     /**
@@ -113,7 +114,7 @@ class I983Documents
         ];
     }
 
-    public function studentSnapshot(int $caseId, ?int $actorId): void
+    public function studentSnapshot(int $caseId, ?int $actorId, bool $newVersion = false): void
     {
         $case = DB::table('i983_cases')->where('id', $caseId)->first();
 
@@ -123,7 +124,7 @@ class I983Documents
             ]);
         }
 
-        if ($this->latest($case, self::STUDENT_SNAPSHOT) !== null) {
+        if (! $newVersion && $this->latest($case, self::STUDENT_SNAPSHOT) !== null) {
             return;
         }
 
@@ -334,9 +335,9 @@ class I983Documents
         return $paths;
     }
 
-    public function storeEvaluation(object $case, string $bytes, int $actorId, int $sourceId): int
+    public function storeEvaluation(object $case, string $bytes, int $actorId, int $sourceId, bool $regenerated = false): int
     {
-        return $this->persist($case, self::EVALUATION_FINAL, $bytes, $actorId, $sourceId, 'evaluation_completed');
+        return $this->persist($case, self::EVALUATION_FINAL, $bytes, $actorId, $sourceId, $regenerated ? 'evaluation_regenerated' : 'evaluation_completed');
     }
 
     public function workingCopy(int $caseId, int $actorId): void
@@ -563,7 +564,7 @@ class I983Documents
             self::HR_WORKING => 'HR_Working_v'.$version,
             self::EMPLOYER_SIGNED => 'Employer_Signed_v'.$version,
             self::FINAL_SIGNED => $version === 1 ? 'Final_Signed' : 'Final_Signed_v'.$version,
-            self::EVALUATION_FINAL => 'Final_Evaluation',
+            self::EVALUATION_FINAL => $version === 1 ? 'Final_Evaluation' : 'Final_Evaluation_v'.$version,
             default => 'Student_Submitted_v'.$version,
         };
 
@@ -607,7 +608,7 @@ class I983Documents
             'naics' => trim((string) ($employer->naics ?? '')),
             'opt_hours' => $employer === null || $employer->opt_hours === null ? '' : (string) $employer->opt_hours,
             'salary' => $employer === null ? '' : $this->annualSalary($employer),
-            'start_date' => $this->printedDate($employer->start_date ?? null),
+            'start_date' => $this->printedDate($student->opt_start ?? null),
             'other_compensation' => trim((string) ($employer->other_compensation ?? '')),
             'site_name' => $this->trainingValue($training, 'site_name'),
             'site_address' => $this->resolvedSiteAddress($student, $training),

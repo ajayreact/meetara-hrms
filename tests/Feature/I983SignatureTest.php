@@ -294,7 +294,7 @@ class I983SignatureTest extends TestCase
             $this->assertTrue(Storage::disk('local')->exists($first->signature_path));
             $this->assertTrue(Storage::disk('local')->exists($second->signature_path));
             $this->assertSame($firstBytes, Storage::disk('local')->get($first->signature_path));
-            $this->assertSame(1, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->count());
+            $this->assertSame(2, DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'student_snapshot')->count());
             $this->assertSame($snapshotBytes, Storage::disk('local')->get($snapshot->file_path));
             $this->assertSame('resubmitted', DB::table('i983_cases')->where('id', $caseId)->value('status'));
 

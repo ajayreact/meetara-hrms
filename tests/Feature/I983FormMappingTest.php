@@ -94,12 +94,15 @@ class I983FormMappingTest extends TestCase
             'signatory_title' => 'HR Manager',
             'signature' => UploadedFile::fake()->image('signature.jpg', 240, 60),
         ])->assertRedirect();
+        DB::table('i983_employers')->where('case_id', $caseId)->update(['start_date' => '2026-11-11']);
         $this->actingAs($company->hr)->post('/i983/'.$caseId.'/documents/working')->assertRedirect();
         $working = DB::table('i983_documents')->where('case_id', $caseId)->where('kind', 'hr_working')->first();
         $workingBytes = Storage::disk('local')->get($working->file_path);
         $this->assertSame(5, preg_match_all('/\/Type\s*\/Page(?!s)/', $workingBytes));
         $this->assertStringContainsString('46.00 532.00 Td ('.$role.')', $workingBytes);
         $this->assertStringContainsString('346.00 625.70 Td (26000.00)', $workingBytes);
+        $this->assertStringContainsString('42.00 593.00 Td (04-06-2026)', $workingBytes);
+        $this->assertStringNotContainsString('11-11-2026', $workingBytes);
         $this->assertStringNotContainsString('346.00 625.70 Td (25.00)', $workingBytes);
         $this->assertStringNotContainsString('52000.00', $workingBytes);
         $this->assertStringNotContainsString('per hour', $workingBytes);

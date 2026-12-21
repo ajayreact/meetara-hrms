@@ -62,14 +62,14 @@ class I983CaseController extends Controller
     {
         $this->evaluations->saveDraft($this->manager($request), $case, $request->all());
 
-        return back()->with('status', 'Evaluation dates saved. The student still provides the progress narrative and signature.');
+        return back()->with('status', 'Evaluation details saved. Generate the evaluation PDF when the description is ready.');
     }
 
     public function confirmEvaluationSignature(Request $request, int $case): RedirectResponse
     {
         $this->evaluations->confirmEmployer($this->manager($request), $case);
 
-        return back()->with('status', 'The employer signature was copied onto this evaluation. A later signatory change will not rewrite it.');
+        return back()->with('status', 'Generate the evaluation PDF to apply the stored student and employer signatures.');
     }
 
     public function previewEvaluation(Request $request, int $case): HttpResponse
@@ -79,9 +79,9 @@ class I983CaseController extends Controller
 
     public function storeEvaluation(Request $request, int $case): RedirectResponse
     {
-        $this->evaluations->storeSeparate($this->manager($request), $case);
+        $this->evaluations->storeSeparate($this->manager($request), $case, $request->only(['date_from', 'date_to', 'narrative']));
 
-        return back()->with('status', 'A separate evaluation PDF was stored. The final signed I-983 was not replaced.');
+        return back()->with('status', 'The evaluation PDF was stored. Earlier evaluation PDFs stay on file, and the final signed I-983 was not replaced.');
     }
 
     public function show(Request $request, int $case): Response
@@ -117,6 +117,13 @@ class I983CaseController extends Controller
         $this->cases->saveTraining($actor, $case, $request->all());
 
         return back()->with('status', 'Training plan saved. Student name and student role were left unchanged.');
+    }
+
+    public function saveStudent(Request $request, int $case): RedirectResponse
+    {
+        $message = $this->cases->saveStudentByHr($this->manager($request), $case, $request->all());
+
+        return back()->with('status', $message);
     }
 
     public function requestCorrection(Request $request, int $case): RedirectResponse

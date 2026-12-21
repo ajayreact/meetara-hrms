@@ -26,6 +26,7 @@ interface EvaluationPage {
     employerSigned: boolean;
     documentId: number | null;
     finalStored: boolean;
+    evaluationStored: boolean;
     employerPrintedName: string;
     employerTitle: string;
     employerSignedOn: string;
@@ -35,7 +36,6 @@ interface EvaluationPage {
 const statuses: Record<string, string> = {
     pending: 'Pending',
     in_progress: 'In progress',
-    ready_for_signature: 'Ready for signature',
     completed: 'Completed',
 };
 
@@ -46,24 +46,34 @@ function recorded(value: string): string {
 const control = 'mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm';
 
 export default function I983Evaluation({ workspace, notice, ...evaluation }: HrmsPageProps & EvaluationPage) {
-    const form = useForm({ date_from: evaluation.dateFrom, date_to: evaluation.dateTo });
+    const form = useForm({
+        date_from: evaluation.dateFrom,
+        date_to: evaluation.dateTo,
+        narrative: evaluation.narrative,
+    });
     const suggestions = evaluation.suggestedFrom !== '' || evaluation.suggestedTo !== '';
+    const title = evaluation.evaluationStored ? 'Edit Evaluation' : 'Enter Evaluation';
 
     function submit(event: FormEvent) {
         event.preventDefault();
         form.post(route('hrms.i983.evaluation.save', evaluation.caseId));
     }
 
+    function generate() {
+        form.post(route('hrms.i983.evaluation.document', evaluation.caseId));
+    }
+
     function useSuggested() {
         form.setData({
             date_from: evaluation.suggestedFrom !== '' ? evaluation.suggestedFrom : form.data.date_from,
             date_to: evaluation.suggestedTo !== '' ? evaluation.suggestedTo : form.data.date_to,
+            narrative: form.data.narrative,
         });
     }
 
     return (
         <HrmsLayout workspace={workspace}>
-            <PageIntro title="Final evaluation" subtitle={`${evaluation.reference} · ${evaluation.candidate}`} />
+            <PageIntro title={title} subtitle={`${evaluation.reference} · ${evaluation.candidate}`} />
             {notice && <p className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
             <div className="mb-4">
                 <Link className="text-sm font-medium text-blue-700" href={route('hrms.i983.show', evaluation.caseId)}>Back to case</Link>
@@ -79,13 +89,13 @@ export default function I983Evaluation({ workspace, notice, ...evaluation }: Hrm
                     <div><dt className="text-slate-500">Employment start</dt><dd className="font-medium">{recorded(evaluation.employmentStart)}</dd></div>
                     <div><dt className="text-slate-500">Evaluation status</dt><dd className="font-medium">{statuses[evaluation.evaluationStatus] ?? evaluation.evaluationStatus}</dd></div>
                 </dl>
-                <p className="mt-3 text-sm text-slate-600">Employment start is shown for context. It is not the evaluation period.</p>
+                <p className="mt-3 text-sm text-slate-600">Head of Operations and HR enter this relieving evaluation. The generated PDF uses the stored student Section 2 signature and the company authorized signatory.</p>
             </SectionCard>
             <form className="mt-4" onSubmit={submit}>
-                <SectionCard title="Evaluation dates">
+                <SectionCard title="Final evaluation">
                     <p className="text-sm text-slate-600">
                         Suggested from: {evaluation.suggestedFrom === '' ? 'Not recorded' : evaluation.suggestedFrom}. Suggested to: {evaluation.suggestedTo === '' ? 'Not recorded' : evaluation.suggestedTo}.
-                        Suggestions stay blank until you choose them. Both dates are required, and each one must fall inside the stored STEM OPT period. If either STEM OPT date is missing, complete it before saving this range.
+                        Both dates are required, and each one must fall inside the stored STEM OPT period. Enter the relieving date as the To date.
                     </p>
                     <button className="mt-3 rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium" type="button" disabled={!suggestions} onClick={useSuggested}>Use suggested dates</button>
                     <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -96,45 +106,30 @@ export default function I983Evaluation({ workspace, notice, ...evaluation }: Hrm
                             <input className={control} type="date" value={form.data.date_to} onChange={(event) => form.setData('date_to', event.target.value)} />
                         </label>
                     </div>
+                    <label className="mt-4 block text-sm text-slate-700">Final evaluation description
+                        <textarea className={`${control} min-h-40`} value={form.data.narrative} onChange={(event) => form.setData('narrative', event.target.value)} />
+                    </label>
                     {form.errors.date_from && <p className="mt-2 text-sm text-rose-700">{form.errors.date_from}</p>}
                     {form.errors.date_to && <p className="mt-2 text-sm text-rose-700">{form.errors.date_to}</p>}
                     {form.errors.narrative && <p className="mt-2 text-sm text-rose-700">{form.errors.narrative}</p>}
-                    <button className="mt-3 rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white" type="submit" disabled={form.processing}>Save dates</button>
+                    {form.errors.form && <p className="mt-2 text-sm text-rose-700">{form.errors.form}</p>}
+                    {form.errors.signature && <p className="mt-2 text-sm text-rose-700">{form.errors.signature}</p>}
+                    <div className="mt-4 flex flex-wrap gap-3">
+                        <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white" type="submit" disabled={form.processing}>Save evaluation</button>
+                        <button className="rounded-xl bg-teal-800 px-4 py-2 text-sm font-medium text-white" type="button" disabled={form.processing} onClick={generate}>
+                            {evaluation.evaluationStored ? 'Generate evaluation PDF again' : 'Generate evaluation PDF'}
+                        </button>
+                        {evaluation.narrative !== '' && evaluation.dateFrom !== '' && evaluation.dateTo !== '' && (
+                            <a className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium" href={route('hrms.i983.evaluation.preview', evaluation.caseId)} target="_blank" rel="noopener noreferrer">Preview evaluation PDF</a>
+                        )}
+                    </div>
+                    {evaluation.documentId !== null && (
+                        <p className="mt-4 text-sm">
+                            <a className="font-medium text-blue-700" href={route('hrms.i983.documents.preview', [evaluation.caseId, evaluation.documentId])} target="_blank" rel="noopener noreferrer">Open stored evaluation PDF</a>
+                        </p>
+                    )}
                 </SectionCard>
             </form>
-            <div className="mt-4">
-                <SectionCard title="Student narrative">
-                    <p className="text-sm text-slate-600">The student writes this narrative and signs it on the private student link. HR does not enter it.</p>
-                    <p className="mt-3 whitespace-pre-wrap text-sm text-slate-900">{evaluation.narrative === '' ? 'Not provided yet.' : evaluation.narrative}</p>
-                    <p className="mt-3 text-sm text-slate-600">Student signature: {evaluation.studentSigned ? 'On file' : 'Not signed'}. Employer signature: {evaluation.employerSigned ? `On file · ${evaluation.employerPrintedName}, ${evaluation.employerTitle} · ${evaluation.employerSignedOn}` : 'Not signed'}.</p>
-                    {evaluation.employerSigned && evaluation.documentId === null && (
-                        <div className="mt-4 flex flex-wrap gap-3">
-                            <a className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium" href={route('hrms.i983.evaluation.preview', evaluation.caseId)} target="_blank" rel="noopener noreferrer">Preview evaluation PDF</a>
-                            {evaluation.finalStored ? (
-                                <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white" type="button" onClick={() => router.post(route('hrms.i983.evaluation.document', evaluation.caseId))}>
-                                    Store separate evaluation PDF
-                                </button>
-                            ) : (
-                                <p className="text-sm text-slate-600">This evaluation will be included when the final I-983 is first created. The final signed PDF is not replaced after that.</p>
-                            )}
-                        </div>
-                    )}
-                    {evaluation.documentId !== null && (
-                        <div className="mt-4">
-                            <a className="text-sm font-medium text-blue-700" href={route('hrms.i983.documents.preview', [evaluation.caseId, evaluation.documentId])} target="_blank" rel="noopener noreferrer">Open stored evaluation PDF</a>
-                        </div>
-                    )}
-                    {evaluation.studentSigned && evaluation.narrative !== '' && evaluation.dateFrom !== '' && evaluation.dateTo !== '' && !evaluation.employerSigned && (
-                        <button
-                            className="mt-3 rounded-xl bg-blue-700 px-4 py-2 text-sm font-medium text-white"
-                            type="button"
-                            onClick={() => router.post(route('hrms.i983.evaluation.signature', evaluation.caseId))}
-                        >
-                            Confirm employer signature
-                        </button>
-                    )}
-                </SectionCard>
-            </div>
         </HrmsLayout>
     );
 }

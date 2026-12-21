@@ -95,13 +95,22 @@ class I983Cases
         $matching = (clone $query)->count();
         $pages = max(1, (int) ceil($matching / $perPage));
         $page = min(max(1, (int) ($input['page'] ?? 1)), $pages);
-        $cases = $query
+        $rows = $query
             ->orderBy($sorts[$sort], $direction)
             ->orderByDesc('id')
             ->forPage($page, $perPage)
-            ->get()
-            ->map(function (object $row): array {
+            ->get();
+        $caseIds = $rows->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+        $finalCaseIds = $caseIds === [] || ! Schema::hasTable('i983_documents')
+            ? []
+            : DB::table('i983_documents')->where('tenant_id', $companyId)->whereIn('case_id', $caseIds)->where('kind', I983Documents::FINAL_SIGNED)->pluck('case_id')->map(fn (mixed $id): int => (int) $id)->all();
+        $evaluationCaseIds = $caseIds === [] || ! Schema::hasTable('i983_documents')
+            ? []
+            : DB::table('i983_documents')->where('tenant_id', $companyId)->whereIn('case_id', $caseIds)->where('kind', I983Documents::EVALUATION_FINAL)->pluck('case_id')->map(fn (mixed $id): int => (int) $id)->all();
+        $cases = $rows
+            ->map(function (object $row) use ($finalCaseIds, $evaluationCaseIds): array {
                 $workflow = $this->workflow($row);
+                $finalStored = in_array((int) $row->id, $finalCaseIds, true);
 
                 return [
                     'id' => (int) $row->id,
@@ -112,7 +121,8 @@ class I983Cases
                     'stage' => $workflow['stage'],
                     'stageLabel' => $workflow['label'],
                     'submitted' => $row->student_submitted_at !== null,
-                    'canReviewEvaluation' => $row->student_submitted_at !== null,
+                    'canEnterEvaluation' => $finalStored,
+                    'evaluationStored' => in_array((int) $row->id, $evaluationCaseIds, true),
                     'createdAt' => substr((string) $row->created_at, 0, 10),
                 ];
             })
@@ -353,6 +363,8 @@ class I983Cases
             'signatory' => $this->signatory->present((int) $case->tenant_id),
             'canSign' => $this->canSign($actor),
             'canPreviewDraft' => $this->canPreviewDraft($actor),
+            'canEnterEvaluation' => app(I983Evaluations::class)->hasFinal($case),
+            'evaluationStored' => app(I983Evaluations::class)->hasStoredPdf($case),
             'studentCertification' => $this->studentCertifications->present($caseId),
             'workflow' => $this->workflow($case),
             'addressLayout' => $this->documents->employerAddressMessages([
@@ -414,6 +426,7 @@ class I983Cases
             (string) ($input['zip'] ?? ''),
         )];
         $values = $this->employerValues($input);
+        $values = $this->applyEmploymentStart($caseId, $values);
         $this->documents->assertEmployerAddressLayout([
             'street' => (string) ($values['street'] ?? ''),
             'suite' => (string) ($values['suite'] ?? ''),
@@ -576,6 +589,7 @@ class I983Cases
             (string) ($input['zip'] ?? ''),
         )];
         $values = $this->employerValues($input);
+        $values = $this->applyEmploymentStart($caseId, $values);
         $this->documents->assertEmployerAddressLayout([
             'street' => (string) ($values['street'] ?? ''),
             'suite' => (string) ($values['suite'] ?? ''),
@@ -585,6 +599,41 @@ class I983Cases
         ]);
 
         return $values;
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function applyEmploymentStart(int $caseId, array $values): array
+    {
+        $start = $this->storedDate(DB::table('i983_students')->where('case_id', $caseId)->value('opt_start'));
+
+        if ($start !== null) {
+            $values['start_date'] = $start;
+        }
+
+        return $values;
+    }
+
+    private function syncEmploymentStart(int $caseId): void
+    {
+        $start = $this->storedDate(DB::table('i983_students')->where('case_id', $caseId)->value('opt_start'));
+
+        if ($start === null) {
+            return;
+        }
+
+        $current = $this->storedDate(DB::table('i983_employers')->where('case_id', $caseId)->value('start_date'));
+
+        if ($current === $start) {
+            return;
+        }
+
+        DB::table('i983_employers')->where('case_id', $caseId)->update([
+            'start_date' => $start,
+            'updated_at' => now(),
+        ]);
     }
 
     /**
@@ -736,8 +785,40 @@ class I983Cases
     public function generateStudentSnapshot(User $actor, int $caseId): void
     {
         $case = $this->caseFor($actor, $caseId);
-        $this->assertEditable($case);
-        $this->documents->studentSnapshot((int) $case->id, (int) $actor->id);
+        $this->documents->studentSnapshot((int) $case->id, (int) $actor->id, true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public function saveStudentByHr(User $actor, int $caseId, array $input): string
+    {
+        $case = $this->caseFor($actor, $caseId);
+        $hasFinal = $case->status === 'finalized' || DB::table('i983_documents')
+            ->where('tenant_id', $case->tenant_id)
+            ->where('case_id', $caseId)
+            ->where('kind', I983Documents::FINAL_SIGNED)
+            ->exists();
+
+        if ($hasFinal) {
+            return $this->saveStudentAfterFinal($actor, $case, $caseId, $input);
+        }
+
+        $changed = $this->persistStudentByHr($actor, $case, $caseId, $input);
+
+        if (! $changed) {
+            return $case->student_submitted_at === null
+                ? 'Section 1 is unchanged.'
+                : 'Section 1 is unchanged. The student-submitted PDF was not replaced.';
+        }
+
+        if ($case->student_submitted_at === null) {
+            return 'Section 1 was saved. The student has not submitted yet, so no student-submitted PDF was stored.';
+        }
+
+        $this->documents->studentSnapshot($caseId, (int) $actor->id, true);
+
+        return 'Section 1 was updated and a new student-submitted PDF was stored. Earlier student PDFs were kept. Section 2 certification was not changed.';
     }
 
     public function generateWorkingCopy(User $actor, int $caseId): void
@@ -997,6 +1078,7 @@ class I983Cases
                     'updated_at' => now(),
                 ]);
                 $this->syncDerivedName((int) $current->tenant_id, (int) $current->id, 'student_name', $this->printedStudentName((object) $values), 'student', null);
+                $this->syncEmploymentStart((int) $current->id);
             }
 
             $this->protectTraining('student', $current, $input);
@@ -1049,7 +1131,7 @@ class I983Cases
                     }
                     $this->event((int) $current->tenant_id, (int) $current->id, null, 'student', 'student_certified', 'v'.$certification['version'].' link '.$link->id);
                     $this->event((int) $current->tenant_id, (int) $current->id, null, 'student', $resubmit ? 'student_resubmitted' : 'student_submitted', 'section_1');
-                    $this->documents->studentSnapshot((int) $current->id, null);
+                    $this->documents->studentSnapshot((int) $current->id, null, $resubmit);
                     $removeDraft = true;
                 } catch (\Throwable $exception) {
                     Storage::disk('local')->delete($certification['path']);
@@ -1063,6 +1145,246 @@ class I983Cases
 
         if ($removeDraft) {
             $this->studentCertifications->forgetDraft($case);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function saveStudentAfterFinal(User $actor, object $case, int $caseId, array $input): string
+    {
+        if (! $this->studentSectionChanged($caseId, $input)) {
+            return 'Section 1 is unchanged. The final PDF was not replaced.';
+        }
+
+        if (! $this->wantsRegeneration($input)) {
+            throw ValidationException::withMessages([
+                'regenerate_final' => 'Section 1 changed after the final PDF was generated. Confirm that the final PDF should be regenerated.',
+            ]);
+        }
+
+        if (! $this->canSign($actor)) {
+            throw ValidationException::withMessages([
+                'regenerate_final' => 'Only an official who can sign this I-983 can regenerate the final PDF.',
+            ]);
+        }
+
+        $this->documents->trackRegenerationFiles();
+
+        try {
+            $outcome = DB::transaction(function () use ($actor, $case, $caseId, $input): array {
+                $locked = DB::table('i983_cases')
+                    ->where('tenant_id', $case->tenant_id)
+                    ->where('id', $caseId)
+                    ->lockForUpdate()
+                    ->first();
+                abort_if($locked === null, 404);
+
+                if (! $this->studentSectionChanged($caseId, $input)) {
+                    return ['message' => 'Section 1 is unchanged. The final PDF was not replaced.', 'retire' => []];
+                }
+
+                if (! $this->wantsRegeneration($input)) {
+                    throw ValidationException::withMessages([
+                        'regenerate_final' => 'Section 1 changed after the final PDF was generated. Confirm that the final PDF should be regenerated.',
+                    ]);
+                }
+
+                $this->persistStudentByHr($actor, $locked, $caseId, $input);
+                $this->documents->studentSnapshot($caseId, (int) $actor->id, true);
+                $this->documents->workingCopy($caseId, (int) $actor->id);
+                $previousSignature = $this->applySignature($actor, $caseId, ['confirm' => '1'], true);
+                $previousFinals = $this->documents->finalize($this->caseFor($actor, $caseId), (int) $actor->id, true);
+                $hook = self::$duringLockedRegeneration;
+                self::$duringLockedRegeneration = null;
+
+                if ($hook instanceof \Closure) {
+                    $hook();
+                }
+
+                return [
+                    'message' => 'The final I-983 PDF was regenerated from the updated Section 1. A new student-submitted PDF was stored. The previous final PDF is no longer the final version.',
+                    'retire' => array_values(array_filter([$previousSignature, ...$previousFinals], fn (mixed $path): bool => is_string($path) && $path !== '')),
+                ];
+            });
+        } catch (\Throwable $exception) {
+            $created = $this->documents->trackedRegenerationFiles();
+            $this->documents->stopTrackingRegenerationFiles();
+
+            foreach ($created as $path) {
+                $this->documents->deleteUnreferencedFile($path);
+            }
+
+            throw $exception;
+        }
+
+        $this->documents->stopTrackingRegenerationFiles();
+
+        foreach ($outcome['retire'] as $path) {
+            $this->documents->deleteUnreferencedFile($path);
+        }
+
+        return $outcome['message'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function persistStudentByHr(User $actor, object $case, int $caseId, array $input): bool
+    {
+        $submitted = $case->student_submitted_at !== null;
+
+        if ($submitted) {
+            $this->assertStudentRole($case, $input);
+        }
+
+        if (! $this->studentSectionChanged($caseId, $input, $submitted)) {
+            return false;
+        }
+
+        DB::transaction(function () use ($actor, $caseId, $input, $submitted): void {
+            $current = DB::table('i983_cases')->where('id', $caseId)->lockForUpdate()->first();
+            abort_if($current === null, 404);
+            $student = DB::table('i983_students')->where('case_id', $caseId)->lockForUpdate()->first();
+            abort_if($student === null, 404);
+
+            $values = $this->studentValues($input, $submitted, $current);
+            $this->recordStudentRevisions((int) $current->tenant_id, $caseId, $student, $values, (int) $actor->id);
+            $sevis = $values['sevis_id'];
+            $ead = $values['ead'];
+            unset($values['sevis_id'], $values['ead']);
+            DB::table('i983_students')->where('case_id', $caseId)->update([
+                ...$values,
+                'sevis_id_ciphertext' => $this->seal($sevis),
+                'ead_ciphertext' => $this->seal($ead),
+                'updated_at' => now(),
+            ]);
+            $this->syncDerivedName((int) $current->tenant_id, $caseId, 'student_name', $this->printedStudentName((object) $values), 'hr', (int) $actor->id);
+            $this->syncEmploymentStart($caseId);
+            $this->writeTraining((int) $current->tenant_id, $caseId, $input, 'hr', (int) $actor->id, ['student_role']);
+
+            if ($submitted) {
+                $this->documents->assertStudentFormFits($caseId);
+            }
+
+            if ($current->status === 'correction_requested') {
+                DB::table('i983_corrections')->where('case_id', $caseId)->whereNull('resolved_at')->update(['resolved_at' => now()]);
+                DB::table('i983_cases')->where('id', $caseId)->update([
+                    'status' => 'resubmitted',
+                    'updated_at' => now(),
+                ]);
+            } else {
+                DB::table('i983_cases')->where('id', $caseId)->update(['updated_at' => now()]);
+            }
+
+            $this->event((int) $current->tenant_id, $caseId, (int) $actor->id, 'hr', 'section_1_updated', 'section_1');
+        });
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function studentSectionChanged(int $caseId, array $input, bool $submitted = true): bool
+    {
+        $case = DB::table('i983_cases')->where('id', $caseId)->first();
+        $student = DB::table('i983_students')->where('case_id', $caseId)->first();
+        $training = DB::table('i983_training_plans')->where('case_id', $caseId)->first();
+
+        if ($case === null || $student === null) {
+            return true;
+        }
+
+        $values = $this->studentValues($input, $submitted, $case);
+        $current = [
+            'surname' => $this->blank($student->surname ?? null),
+            'given_name' => $this->blank($student->given_name ?? null),
+            'middle_name' => $this->blank($student->middle_name ?? null),
+            'email' => $this->blank($student->email ?? null),
+            'school_recommending' => $this->blank($student->school_recommending ?? null),
+            'school_degree' => $this->blank($student->school_degree ?? null),
+            'sevis_school_code' => $this->blank($student->sevis_school_code ?? null),
+            'dso_name' => $this->blank($student->dso_name ?? null),
+            'dso_email' => $this->blank($student->dso_email ?? null),
+            'dso_phone' => $this->blank($student->dso_phone ?? null),
+            'sevis_id' => $this->blank($this->reveal($student->sevis_id_ciphertext ?? null)),
+            'opt_start' => $this->storedDate($student->opt_start ?? null),
+            'opt_end' => $this->storedDate($student->opt_end ?? null),
+            'major_cip' => $this->blank($student->major_cip ?? null),
+            'degree_level' => $this->blank($student->degree_level ?? null),
+            'degree_awarded_on' => $this->storedDate($student->degree_awarded_on ?? null),
+            'ead' => $this->blank($this->reveal($student->ead_ciphertext ?? null)),
+            'home_street' => $this->blank($student->home_street ?? null),
+            'home_city' => $this->blank($student->home_city ?? null),
+            'home_state' => $this->blank($student->home_state ?? null),
+            'home_zip' => $this->blank($student->home_zip ?? null),
+        ];
+
+        foreach ($current as $field => $value) {
+            if ((string) ($values[$field] ?? '') !== (string) ($value ?? '')) {
+                return true;
+            }
+        }
+
+        if (! array_key_exists('student_role', $input)) {
+            return false;
+        }
+
+        return $this->limit($input['student_role'], 5000) !== $this->blank($training->student_role ?? null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function recordStudentRevisions(int $companyId, int $caseId, object $student, array $values, int $actorId): void
+    {
+        $current = [
+            'surname' => $this->blank($student->surname ?? null),
+            'given_name' => $this->blank($student->given_name ?? null),
+            'middle_name' => $this->blank($student->middle_name ?? null),
+            'email' => $this->blank($student->email ?? null),
+            'school_recommending' => $this->blank($student->school_recommending ?? null),
+            'school_degree' => $this->blank($student->school_degree ?? null),
+            'sevis_school_code' => $this->blank($student->sevis_school_code ?? null),
+            'dso_name' => $this->blank($student->dso_name ?? null),
+            'dso_email' => $this->blank($student->dso_email ?? null),
+            'dso_phone' => $this->blank($student->dso_phone ?? null),
+            'sevis_id' => $this->blank($this->reveal($student->sevis_id_ciphertext ?? null)),
+            'opt_start' => $this->storedDate($student->opt_start ?? null),
+            'opt_end' => $this->storedDate($student->opt_end ?? null),
+            'major_cip' => $this->blank($student->major_cip ?? null),
+            'degree_level' => $this->blank($student->degree_level ?? null),
+            'degree_awarded_on' => $this->storedDate($student->degree_awarded_on ?? null),
+            'ead' => $this->blank($this->reveal($student->ead_ciphertext ?? null)),
+            'home_street' => $this->blank($student->home_street ?? null),
+            'home_city' => $this->blank($student->home_city ?? null),
+            'home_state' => $this->blank($student->home_state ?? null),
+            'home_zip' => $this->blank($student->home_zip ?? null),
+        ];
+
+        foreach ($current as $field => $previous) {
+            $next = $values[$field] ?? null;
+            $next = is_string($next) || $next === null ? $next : (string) $next;
+
+            if ((string) ($previous ?? '') === (string) ($next ?? '')) {
+                continue;
+            }
+
+            $sensitive = in_array($field, ['sevis_id', 'ead'], true);
+            DB::table('i983_field_revisions')->insert([
+                'tenant_id' => $companyId,
+                'case_id' => $caseId,
+                'field_name' => $field,
+                'previous_value' => $sensitive ? ($previous === null ? null : '[updated]') : $previous,
+                'new_value' => $sensitive ? '[updated]' : $next,
+                'actor_type' => 'hr',
+                'actor_id' => $actorId,
+                'created_at' => now(),
+            ]);
         }
     }
 
@@ -1376,11 +1698,11 @@ class I983Cases
             'dsoEmail' => (string) ($row->dso_email ?? ''),
             'dsoPhone' => (string) ($row->dso_phone ?? ''),
             'sevisId' => $this->reveal($row->sevis_id_ciphertext ?? null),
-            'optStart' => (string) ($row->opt_start ?? ''),
-            'optEnd' => (string) ($row->opt_end ?? ''),
+            'optStart' => (string) ($this->storedDate($row->opt_start ?? null) ?? ''),
+            'optEnd' => (string) ($this->storedDate($row->opt_end ?? null) ?? ''),
             'majorCip' => (string) ($row->major_cip ?? ''),
             'degreeLevel' => (string) ($row->degree_level ?? ''),
-            'degreeAwardedOn' => (string) ($row->degree_awarded_on ?? ''),
+            'degreeAwardedOn' => (string) ($this->storedDate($row->degree_awarded_on ?? null) ?? ''),
             'ead' => $this->reveal($row->ead_ciphertext ?? null),
             'homeStreet' => (string) ($row->home_street ?? ''),
             'homeCity' => (string) ($row->home_city ?? ''),
@@ -1737,6 +2059,7 @@ class I983Cases
         }
 
         $employer = DB::table('i983_employers')->where('case_id', $case->id)->first();
+        $student = DB::table('i983_students')->where('case_id', $case->id)->first();
         $training = DB::table('i983_training_plans')->where('case_id', $case->id)->first();
         $filled = $this->filledTraining($training);
         $checks = [
@@ -1750,7 +2073,7 @@ class I983Cases
             'NAICS code' => $employer->naics ?? null,
             'OPT hours per week' => $employer->opt_hours ?? null,
             'Compensation' => $employer->salary ?? $employer->annual_compensation ?? null,
-            'Employment start date' => $employer->start_date ?? null,
+            'Employment start date' => $this->storedDate($student->opt_start ?? null),
             'Student role' => $filled['student_role'] ?? null,
             'Training site name' => $filled['site_name'] ?? null,
             'Training site address' => $filled['site_address'] ?? null,
@@ -1824,7 +2147,7 @@ class I983Cases
         $errors = [];
 
         if ($actor === 'hr') {
-            $this->collectDerived($errors, $input, 'student_name', $printedStudent, $this->blank($training->student_name ?? null), 'Student Name comes from Section 1. Request a correction so the student can change it.');
+            $this->collectDerived($errors, $input, 'student_name', $printedStudent, $this->blank($training->student_name ?? null), 'Student Name comes from Section 1. Update Section 1 to change it.');
         } else {
             if ($this->sectionLocked($case)) {
                 $this->collectLockedSection($errors, $input, $student);

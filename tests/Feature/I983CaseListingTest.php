@@ -32,7 +32,7 @@ class I983CaseListingTest extends TestCase
         $this->actingAs($company->hr)->get('/i983?q=amy')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('matching', 1)
             ->where('cases', fn ($cases): bool => count($cases) === 1 && $cases[0]['candidate'] === 'Amy Later' && $cases[0]['email'] === 'amy.later@example.test')
-            ->where('cases.0.canReviewEvaluation', false)
+            ->where('cases.0.canEnterEvaluation', false)
         );
         $reference = (string) DB::table('i983_cases')->where('tenant_id', $company->id)->where('candidate_name', 'Zoe Earlier')->value('reference');
         $this->actingAs($company->hr)->get('/i983?q='.urlencode($reference))->assertOk()->assertInertia(fn (Assert $page) => $page
